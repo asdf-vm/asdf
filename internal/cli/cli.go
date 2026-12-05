@@ -866,7 +866,7 @@ func pluginListAllCommand(logger *log.Logger) error {
 		lastCheckDuration = checkDuration.Every
 	}
 
-	index := pluginindex.Build(conf.DataDir, conf.PluginIndexURL, false, lastCheckDuration)
+	index := pluginindex.Build(conf.DataDir, conf.PluginIndexURL, checkDuration.Never, lastCheckDuration)
 	availablePlugins, err := index.Get()
 	if err != nil {
 		logger.Printf("error loading plugin index: %s", err)
