@@ -137,6 +137,16 @@ func touchFS(directory string) (bool, error) {
 	}
 
 	file.Close()
+
+	// Opening an existing file does not change its modification time, so set it
+	// explicitly. Otherwise the index would be synced on every call once the
+	// first check duration has elapsed.
+	now := time.Now()
+	err = os.Chtimes(filename, now, now)
+	if err != nil {
+		return false, fmt.Errorf("unable to update plugin index touch file: %w", err)
+	}
+
 	return true, nil
 }
 
