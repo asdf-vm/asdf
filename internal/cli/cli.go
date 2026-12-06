@@ -786,19 +786,17 @@ func pluginRemoveCommand(_ *cli.Command, logger *log.Logger, pluginName string) 
 	if err != nil {
 		// Needed to match output of old version
 		logger.Printf("%s", err)
+		return err
 	}
 
-	// This feels a little hacky but it works, to re-generate shims we delete them
-	// all and generate them again.
-	err2 := shims.RemoveAll(conf)
+	err2 := shims.RegenerateForPlugin(conf, plugins.New(conf, pluginName), os.Stdout, os.Stderr)
 	if err2 != nil {
 		logger.Printf("%s", err2)
 		cli.OsExiter(1)
 		return err2
 	}
 
-	shims.GenerateAll(conf, os.Stdout, os.Stderr)
-	return err
+	return nil
 }
 
 func pluginListCommand(cCtx *cli.Command, logger *log.Logger) error {
@@ -1400,15 +1398,12 @@ func reshimCommand(logger *log.Logger, tool, version string) (err error) {
 			return err
 		}
 	}
-	// if either tool or version are missing just regenerate all shims. This is
-	// fast enough now.
-	if tool == "" || version == "" {
-		err = shims.RemoveAll(conf)
-		if err != nil {
-			return err
-		}
+	if tool == "" {
+		return shims.RegenerateAll(conf, os.Stdout, os.Stderr)
+	}
 
-		return shims.GenerateAll(conf, os.Stdout, os.Stderr)
+	if version == "" {
+		return shims.RegenerateForPlugin(conf, plugin, os.Stdout, os.Stderr)
 	}
 
 	// If provided a specific version it could be something special like a path
@@ -1499,16 +1494,14 @@ func uninstallCommand(logger *log.Logger, tool, version string) error {
 		return err
 	}
 
-	// This feels a little hacky but it works, to re-generate shims we delete them
-	// all and generate them again.
-	err = shims.RemoveAll(conf)
+	err = shims.RegenerateForPlugin(conf, plugin, os.Stdout, os.Stderr)
 	if err != nil {
 		logger.Printf("%s", err)
 		cli.OsExiter(1)
 		return err
 	}
 
-	return shims.GenerateAll(conf, os.Stdout, os.Stderr)
+	return nil
 }
 
 func whereCommand(logger *log.Logger, tool, versionStr string) error {
