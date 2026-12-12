@@ -2,3 +2,4 @@ bats 1.8.2
 shellcheck 0.10.0
 shfmt 3.6.0
 golang 1.26.3
+java openjdk-17.0.2
