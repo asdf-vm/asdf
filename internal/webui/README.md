@@ -1,5 +1,21 @@
 # asdf-ui — local browser interface
 
+## Interface Preview
+
+### Tools and versions
+
+![Tools and versions](../../docs/ui-preview/tools-and-versions.png)
+
+### Activity
+
+![Activity](../../docs/ui-preview/activity.png)
+
+### Environment
+
+![Environment](../../docs/ui-preview/environment.png)
+
+## Getting started
+
 Build asdf and start its local runtime management workspace:
 
 ```sh
