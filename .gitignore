@@ -10,3 +10,5 @@ dist/
 
 # ignore build binary
 /asdf
+
+.idea/
