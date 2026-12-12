@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="asdf-token" content="__TOKEN__"><title>asdf · 运行时工作台</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="asdf-token" content="__TOKEN__"><title>asdf · 运行时工作台</title><link rel="stylesheet" href="/style.css"><script defer src="/i18n.js"></script><script defer src="/app.js"></script></head>
 <body>
 <aside class="sidebar"><a class="brand" href="/">asdf<span>WORKSPACE</span></a><div class="workspace"><span class="workspace-icon">a</span><div>本地开发环境<small>Runtime manager</small></div><span class="local-dot"></span></div><div class="nav-label">工作空间</div><nav><button class="nav active" data-view="tools"><span>▦</span> 工具与版本 <kbd id="nav-count">0</kbd></button><button class="nav" data-view="activity"><span>≡</span> 操作日志</button><button class="nav" data-view="environment"><span>⚙</span> 环境信息</button></nav><div class="sidebar-bottom"><div class="connection"><i></i> 本机连接</div><p id="sidebar-version">asdf version manager</p><small>一个工作台，管理所有运行时。</small></div></aside>
-<div class="shell"><header><span>工作空间 <b>/</b> <span id="breadcrumb">工具与版本</span></span><span class="local-badge">LOCAL ENVIRONMENT</span></header>
+<div class="shell"><header><span>工作空间 <b>/</b> <span id="breadcrumb">工具与版本</span></span><div class="header-controls"><label for="language-select" class="language-label">语言</label><select id="language-select" aria-label="语言"><option value="zh-CN">中文</option><option value="en">English</option></select><span class="local-badge">LOCAL ENVIRONMENT</span></div></header>
 <main>
 <section id="tools-view"><div class="page-heading"><div><div class="eyebrow">YOUR DEVELOPMENT TOOLCHAIN</div><h1>工具与版本</h1><p>让每个项目，都运行在合适的版本上。</p></div><button class="primary" id="add-plugin">＋ 添加插件</button></div>
 <div class="project-bar"><span class="folder">▱</span><div><small>当前项目</small><div id="project-path">正在读取项目…</div></div><span class="project-note">.tool-versions 自动解析</span></div>

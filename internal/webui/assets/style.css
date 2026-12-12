@@ -930,3 +930,7 @@ dialog select {
 .catalog-info small { display: block; color: #7a8495; font-size: 13px; overflow-wrap: anywhere; margin-top: 7px; }
 @media(max-width: 600px) { .catalog-row { gap: 10px; } .catalog-row button { padding: 9px; } }
 #version-help { color: #7a8495; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+
+.header-controls { display:flex; align-items:center; gap:10px; }
+.language-label { color:var(--muted); font-size:13px; }
+#language-select { border:1px solid var(--line); border-radius:6px; background:white; color:inherit; padding:5px 8px; font-size:13px; }

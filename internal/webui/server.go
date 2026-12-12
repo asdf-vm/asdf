@@ -164,7 +164,7 @@ func (s *server) handler(ctx context.Context) http.Handler {
 			io.WriteString(w, strings.ReplaceAll(string(page), "__TOKEN__", s.token))
 			return
 		}
-		if path != "/app.js" && path != "/style.css" {
+		if path != "/app.js" && path != "/i18n.js" && path != "/style.css" {
 			http.NotFound(w, r)
 			return
 		}
@@ -173,7 +173,7 @@ func (s *server) handler(ctx context.Context) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if path == "/app.js" {
+		if path == "/app.js" || path == "/i18n.js" {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		} else {
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")

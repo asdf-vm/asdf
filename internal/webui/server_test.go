@@ -60,6 +60,7 @@ func TestRequestProtection(t *testing.T) {
 		{"/api/state", s.host, s.token, "https://attacker.example", 403},
 		{"/api/state", s.host, s.token, "", 200},
 		{"/", s.host, "", "", 200},
+		{"/i18n.js", s.host, "", "", 200},
 		{"/missing", s.host, "", "", 404},
 	}
 	for _, c := range cases {

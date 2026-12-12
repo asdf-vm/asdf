@@ -36,7 +36,8 @@ can be retried. Manual name entry remains available.
 The install dialog loads searchable version suggestions from the selected plugin.
 Use `latest` for the latest stable release; the UI also translates an install
 request for `stable` to `latest` instead of treating it as a literal version.
-The interface is in Simplified Chinese.
+Use the language selector in the header to switch between Simplified Chinese and
+English. English is the default; the selection is saved in your browser.
 
 ```sh
 /tmp/asdf-ui --asdf "$PWD/asdf" --dir /path/to/project --port 9631

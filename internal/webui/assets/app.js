@@ -40,7 +40,7 @@ function render() {
   const current = element('div','current-block'), value = element('div');
   value.append(element('small','','当前生效版本'),element('strong','',t.current.join(' / ') || '尚未设置'));
   current.append(value,element('span','current-label','CURRENT'));
-  const source = element('div','source',t.error || t.source || '选择已安装版本，为项目配置运行时'); source.title = source.textContent;
+  const source = element('div','source'+(!t.error && !t.source?' source-default':''),t.error || t.source || '选择已安装版本，为项目配置运行时'); source.title = source.textContent;
   const versionsHeading = element('div','versions-heading');
   versionsHeading.append(element('span','','已安装版本 · '+t.installed.length),button('查看可用版本',()=>openDialog('install',t.name)));
   card.append(top,current,source,versionsHeading);
