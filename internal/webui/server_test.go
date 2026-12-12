@@ -143,6 +143,34 @@ func TestActionJobLifecycle(t *testing.T) {
 	t.Fatal("job did not finish")
 }
 
+func TestSilentActionProducesActivityLog(t *testing.T) {
+	s := testServer(t)
+	s.executable = filepath.Join(s.dir, "fake-asdf")
+	if err := os.WriteFile(s.executable, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"action":"set","name":"java","version":"openjdk-17.0.2","scope":"project"}`
+	if w := request(s, "POST", "/api/action", body, s.host, s.token, ""); w.Code != http.StatusAccepted {
+		t.Fatalf("command rejected: %d %s", w.Code, w.Body.String())
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		w := request(s, "GET", "/api/job", "", s.host, s.token, "")
+		var result job
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if !result.Running {
+			if result.Error != "" || !strings.Contains(result.Output, "$ asdf set java openjdk-17.0.2\n") || !strings.Contains(result.Output, "[Process completed successfully]") {
+				t.Fatalf("missing activity log: %+v", result)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("job did not finish")
+}
+
 func TestJobOutputBounded(t *testing.T) {
 	s := testServer(t)
 	writer := jobWriter{s}

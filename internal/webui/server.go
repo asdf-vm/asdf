@@ -359,7 +359,8 @@ func (s *server) action(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		http.Error(w, "另一个操作正在运行，请稍后重试", 409)
 		return
 	}
-	s.job = job{Command: "asdf " + strings.Join(args, " "), Running: true}
+	command := "asdf " + strings.Join(args, " ")
+	s.job = job{Command: command, Output: "$ " + command + "\n", Running: true}
 	s.mu.Unlock()
 	go func() {
 		if a.Action == "add" {
@@ -379,6 +380,11 @@ func (s *server) action(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		s.job.Running = false
 		if err != nil {
 			s.job.Error = err.Error()
+		} else {
+			if !strings.HasSuffix(s.job.Output, "\n") {
+				s.job.Output += "\n"
+			}
+			s.job.Output += "[Process completed successfully]\n"
 		}
 	}()
 	w.Header().Set("Content-Type", "application/json")
