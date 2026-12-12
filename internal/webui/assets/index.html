@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="asdf-token" content="__TOKEN__"><title>asdf · 运行时工作台</title><link rel="stylesheet" href="/style.css"><script defer src="/i18n.js"></script><script defer src="/app.js"></script></head>
+<body>
+<aside class="sidebar"><a class="brand" href="/">asdf<span>WORKSPACE</span></a><div class="workspace"><span class="workspace-icon">a</span><div>本地开发环境<small>Runtime manager</small></div><span class="local-dot"></span></div><div class="nav-label">工作空间</div><nav><button class="nav active" data-view="tools"><span>▦</span> 工具与版本 <kbd id="nav-count">0</kbd></button><button class="nav" data-view="activity"><span>≡</span> 操作日志</button><button class="nav" data-view="environment"><span>⚙</span> 环境信息</button></nav><div class="sidebar-bottom"><div class="connection"><i></i> 本机连接</div><p id="sidebar-version">asdf version manager</p><small>一个工作台，管理所有运行时。</small></div></aside>
+<div class="shell"><header><span>工作空间 <b>/</b> <span id="breadcrumb">工具与版本</span></span><div class="header-controls"><label for="language-select" class="language-label">语言</label><select id="language-select" aria-label="语言"><option value="zh-CN">中文</option><option value="en">English</option></select><span class="local-badge">LOCAL ENVIRONMENT</span></div></header>
+<main>
+<section id="tools-view"><div class="page-heading"><div><div class="eyebrow">YOUR DEVELOPMENT TOOLCHAIN</div><h1>工具与版本</h1><p>让每个项目，都运行在合适的版本上。</p></div><button class="primary" id="add-plugin">＋ 添加插件</button></div>
+<div class="project-bar"><span class="folder">▱</span><div><small>当前项目</small><div id="project-path">正在读取项目…</div></div><span class="project-note">.tool-versions 自动解析</span></div>
+<div class="stats"><article><span>已添加工具</span><strong id="tool-count">—</strong><small>统一管理的运行时插件</small></article><article><span>已安装版本</span><strong id="version-count">—</strong><small>随时切换，按需使用</small></article><article><span>已配置工具</span><strong id="active-count">—</strong><small>当前项目解析到的版本</small></article></div>
+<div class="toolbar"><div class="section-title">运行时工具 <span id="result-count">0</span></div><div class="toolbar-actions"><label class="search"><span>⌕</span><input id="search" placeholder="搜索工具…" aria-label="搜索工具"></label><button class="secondary" id="refresh">↻ 刷新</button></div></div>
+<div id="loading" class="empty">正在读取本机运行时…</div><div id="tools" class="tool-grid"></div><div id="empty" class="empty" hidden><div class="empty-symbol">▦</div><h2>从第一个工具开始</h2><p>添加 nodejs、python 或 golang 插件，开始管理你的开发环境。</p><button class="primary" id="empty-add">添加插件</button></div>
+<div class="tip"><span>◇</span><div><strong>版本跟随项目，环境保持一致</strong><p>“设为项目版本”会更新当前项目的版本配置文件。新打开的终端将按 asdf 的解析规则使用该版本。</p></div><code>asdf set &lt;tool&gt; &lt;version&gt;</code></div></section>
+<section id="activity-view" hidden><div class="page-heading"><div><div class="eyebrow">ACTIVITY</div><h1>操作日志</h1><p>查看最近一次操作的命令、输出与执行结果。</p></div></div><div class="log-panel"><div class="log-heading"><span id="job-status">暂无操作</span><code id="job-command"></code></div><pre id="job-output">在工具卡片中执行操作后，日志会显示在这里。</pre></div></section>
+<section id="environment-view" hidden><div class="page-heading"><div><div class="eyebrow">ENVIRONMENT</div><h1>环境信息</h1><p>当前工作台使用的本机配置。</p></div></div><div class="environment"><dl id="environment-details"></dl><p>切换项目目录：停止服务后使用 <code>asdf-ui --dir /path/to/project</code> 重新启动。</p></div></section>
+<footer><span>asdf <b>·</b> 多语言运行时管理工作台</span><span>在本机运行 · 由你掌控</span></footer>
+</main></div>
+<div id="job-banner" hidden><span id="banner-text"></span><button id="show-log">查看日志</button></div><div id="toast" role="status" hidden></div>
+<dialog id="action-dialog"><form id="action-form"><div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" class="icon-button" aria-label="关闭">×</button></div><p id="dialog-description"></p><label id="name-field">插件名称<input id="plugin-name" placeholder="例如 nodejs" pattern="[a-z0-9][a-z0-9_-]*" required autocomplete="off"></label><label id="version-field">版本<input id="tool-version" list="available-versions" placeholder="例如 22.0.0 或 latest" autocomplete="off"></label><datalist id="available-versions"></datalist><p id="version-help" hidden role="status"></p><button type="button" id="version-retry" class="text-button" hidden>重新加载版本列表</button><label id="scope-field">应用范围<select id="scope"><option value="project">当前项目</option><option value="home">当前用户（用户主目录）</option></select></label><p id="action-warning" class="warning" hidden></p><div class="dialog-footer"><button type="button" id="dialog-cancel" class="secondary">取消</button><button type="submit" class="primary" id="dialog-submit">确认</button></div></form></dialog>
+<dialog id="catalog-dialog" aria-labelledby="catalog-title">
+<div class="dialog-heading"><h2 id="catalog-title">浏览可安装插件</h2><button type="button" id="catalog-close" class="icon-button" aria-label="关闭插件列表">×</button></div>
+<p>从 asdf 插件索引中选择工具，直接添加到本机。</p>
+<div class="catalog-toolbar"><input id="catalog-search" type="search" placeholder="搜索插件名称或仓库…" aria-label="搜索插件"><button id="catalog-reload" class="secondary" type="button">重新加载</button></div>
+<p id="catalog-status" role="status"></p><div id="catalog-list"></div>
+<div class="dialog-footer"><button id="catalog-manual" class="secondary" type="button">手动输入名称</button></div>
+</dialog>
+</body></html>
