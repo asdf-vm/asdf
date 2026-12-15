@@ -131,8 +131,42 @@ func TestFindExecutable(t *testing.T) {
 		assert.Equal(t, "plugins/lua/shims/dummy", relativePath)
 		assert.Equal(t, "dummy", filepath.Base(executable))
 		assert.Equal(t, plugin, gotPlugin)
-		assert.Equal(t, "", version)
+		assert.Equal(t, "1.1.0", version)
 		assert.True(t, found)
+	})
+
+	t.Run("returns shim template with first version when multiple versions are set", func(t *testing.T) {
+		data := []byte("lua 3.0.0 2.0.0 1.1.0")
+		assert.Nil(t, os.WriteFile(filepath.Join(currentDir, ".tool-versions"), data, 0o666))
+		setupShimTemplate(t, plugin, "dummy", "echo 'shim template'")
+
+		executable, _, version, found, err := FindExecutable(conf, "dummy", currentDir)
+		assert.Nil(t, err)
+		assert.True(t, found)
+		assert.Equal(t, "dummy", filepath.Base(executable))
+		assert.Equal(t, "2.0.0", version)
+	})
+
+	t.Run("returns shim template with system version when system version set", func(t *testing.T) {
+		data := []byte("lua system")
+		assert.Nil(t, os.WriteFile(filepath.Join(currentDir, ".tool-versions"), data, 0o666))
+		setupShimTemplate(t, plugin, "dummy", "echo 'shim template'")
+
+		executable, _, version, found, err := FindExecutable(conf, "dummy", currentDir)
+		assert.Nil(t, err)
+		assert.True(t, found)
+		assert.Equal(t, filepath.Join(plugin.Dir, "shims", "dummy"), executable)
+		assert.Equal(t, "system", version)
+	})
+
+	t.Run("returns error when shim template in plugin is set but no version is set", func(t *testing.T) {
+		setupShimTemplate(t, plugin, "dummy", "echo 'shim template'")
+
+		executable, _, version, found, err := FindExecutable(conf, "dummy", t.TempDir())
+		assert.Empty(t, executable)
+		assert.False(t, found)
+		assert.Empty(t, version)
+		assert.Equal(t, err.(NoVersionSetError).Error(), "no versions set for dummy")
 	})
 }
 
