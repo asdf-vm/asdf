@@ -21,6 +21,20 @@ teardown() {
   [ "$output" = "$ASDF_DIR/installs/dummy/1.0" ]
 }
 
+@test "where output ends with a newline" {
+  run bash -o pipefail -c 'asdf where dummy 1.0 | tail -c 1 | od -An -t x1 | tr -d "[:space:]"'
+  [ "$status" -eq 0 ]
+  local explicit_version_output="$output"
+
+  echo 'dummy 2.1' >>"$HOME/.tool-versions"
+  run bash -o pipefail -c 'asdf where dummy | tail -c 1 | od -An -t x1 | tr -d "[:space:]"'
+  [ "$status" -eq 0 ]
+  local current_version_output="$output"
+
+  [ "$explicit_version_output" = "0a" ]
+  [ "$current_version_output" = "0a" ]
+}
+
 @test "where understands versions installed by ref" {
   run asdf where 'dummy' 'ref:master'
   [ "$status" -eq 0 ]
