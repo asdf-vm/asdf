@@ -159,6 +159,48 @@ func TestFindExecutable_Ref(t *testing.T) {
 	})
 }
 
+func TestFindExecutable_VersionOrder(t *testing.T) {
+	conf, plugin := generateConfig(t)
+	installVersion(t, conf, plugin, "1.1.0")
+	stdout, stderr := buildOutputs()
+	assert.NoError(t, GenerateAll(conf, &stdout, &stderr))
+
+	currentDir := t.TempDir()
+	systemDir := t.TempDir()
+	systemBin := filepath.Join(systemDir, "dummy")
+	assert.NoError(t, os.WriteFile(systemBin, nil, 0o755))
+	managedDir := installs.InstallPath(conf, plugin, toolversions.Parse("1.1.0"))
+	managedBin := filepath.Join(managedDir, "bin", "dummy")
+	local := "path:" + currentDir
+	localBin := filepath.Join(currentDir, "bin", "dummy")
+	assert.NoError(t, os.Mkdir(filepath.Dir(localBin), 0o755))
+	assert.NoError(t, os.WriteFile(localBin, nil, 0o755))
+	missing := "path:" + t.TempDir()
+
+	for _, tt := range []struct {
+		name, versions, path, wantVersion, wantBin string
+	}{
+		{"system first", "system 1.1.0", systemDir, "system", systemBin},
+		{"installed first", "1.1.0 system", systemDir, "1.1.0", managedBin},
+		{"path first", local + " 1.1.0 system", systemDir, local, localBin},
+		{"path before system", local + " system", systemDir, local, localBin},
+		{"missing system", "system 1.1.0", "", "1.1.0", managedBin},
+		{"missing system before path", "system " + local, "", local, localBin},
+		{"missing path", missing + " " + local, "", local, localBin},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("PATH", tt.path)
+			assert.NoError(t, os.WriteFile(filepath.Join(currentDir, ".tool-versions"), []byte("lua "+tt.versions+"\n"), 0o666))
+
+			executable, _, version, found, err := FindExecutable(conf, "dummy", currentDir)
+			assert.NoError(t, err)
+			assert.True(t, found)
+			assert.Equal(t, tt.wantVersion, version)
+			assert.Equal(t, tt.wantBin, executable)
+		})
+	}
+}
+
 func TestGetExecutablePath(t *testing.T) {
 	version := toolversions.Version{Type: "version", Value: "1.1.0"}
 	conf, plugin := generateConfig(t)
