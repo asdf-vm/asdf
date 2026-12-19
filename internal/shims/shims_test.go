@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/asdf-vm/asdf/internal/config"
 	"github.com/asdf-vm/asdf/internal/installs"
@@ -15,6 +18,7 @@ import (
 	"github.com/asdf-vm/asdf/internal/repotest"
 	"github.com/asdf-vm/asdf/internal/toolversions"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
 
@@ -255,6 +259,357 @@ func TestGenerateAll(t *testing.T) {
 			assert.Equal(t, want, string(content))
 		}
 	})
+}
+
+func TestRegenerateAll(t *testing.T) {
+	conf, plugin := generateConfig(t)
+	installVersion(t, conf, plugin, "1.1.0")
+	installVersion(t, conf, plugin, "2.0.0")
+	stdout, stderr := buildOutputs()
+
+	t.Run("prunes removed binaries, stale versions, reserved shims, and stray temp files", func(t *testing.T) {
+		require.NoError(t, RegenerateAll(conf, &stdout, &stderr))
+
+		// Add a stale shim, a reserved shim, and a leftover temp file.
+		shimDir := Directory(conf)
+		require.NoError(t, os.WriteFile(filepath.Join(shimDir, "obsolete"), []byte("#!/usr/bin/env bash\n# asdf-plugin: lua 1.1.0\nexec asdf exec \"obsolete\" \"$@\""), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(shimDir, "asdf"), []byte("#!/usr/bin/env bash\n"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(shimDir, shimTempPrefix+"leftover"), []byte("partial"), 0o600))
+
+		// Remove dummy from 1.1.0 only; 2.0.0 still provides it.
+		removedBin := filepath.Join(installs.InstallPath(conf, plugin, toolversions.Version{Type: "version", Value: "1.1.0"}), "bin", "dummy")
+		require.NoError(t, os.Remove(removedBin))
+
+		require.NoError(t, RegenerateAll(conf, &stdout, &stderr))
+
+		_, err := os.Stat(filepath.Join(shimDir, "obsolete"))
+		assert.True(t, errors.Is(err, os.ErrNotExist))
+		_, err = os.Stat(filepath.Join(shimDir, "asdf"))
+		assert.True(t, errors.Is(err, os.ErrNotExist))
+		_, err = os.Stat(filepath.Join(shimDir, shimTempPrefix+"leftover"))
+		assert.True(t, errors.Is(err, os.ErrNotExist))
+
+		content, err := os.ReadFile(Path(conf, "dummy"))
+		require.NoError(t, err)
+		assert.Equal(t, "#!/usr/bin/env bash\n# asdf-plugin: lua 2.0.0\nexec asdf exec \"dummy\" \"$@\"", string(content))
+		assert.NoError(t, unix.Access(Path(conf, "dummy"), unix.X_OK))
+	})
+}
+
+func TestRegenerateForPlugin(t *testing.T) {
+	t.Run("updates only target plugin shims and preserves unrelated and shared shims", func(t *testing.T) {
+		conf, luaPlugin := generateConfig(t)
+		rubyPlugin := installPlugin(t, conf, "dummy_plugin", "ruby")
+
+		installVersion(t, conf, luaPlugin, "1.1.0")
+		installVersion(t, conf, luaPlugin, "2.0.0")
+		installVersion(t, conf, rubyPlugin, "3.0.0")
+
+		// Add a ruby-only binary so ruby has both a shared shim ("dummy") and an exclusive shim ("ruby-only").
+		rubyOnlyBin := filepath.Join(installs.InstallPath(conf, rubyPlugin, toolversions.Version{Type: "version", Value: "3.0.0"}), "bin", "ruby-only")
+		require.NoError(t, os.WriteFile(rubyOnlyBin, []byte("#!/usr/bin/env bash\necho ruby\n"), 0o755))
+
+		// Add a lua-only binary that we will later delete.
+		luaOnlyBin := filepath.Join(installs.InstallPath(conf, luaPlugin, toolversions.Version{Type: "version", Value: "1.1.0"}), "bin", "lua-only")
+		require.NoError(t, os.WriteFile(luaOnlyBin, []byte("#!/usr/bin/env bash\necho lua\n"), 0o755))
+
+		stdout, stderr := buildOutputs()
+		require.NoError(t, RegenerateAll(conf, &stdout, &stderr))
+
+		rubyOnlyPath := Path(conf, "ruby-only")
+		rubyBefore, err := os.Stat(rubyOnlyPath)
+		require.NoError(t, err)
+
+		// Delete lua-only and delete lua 1.1.0's copy of shared "dummy".
+		require.NoError(t, os.Remove(luaOnlyBin))
+		require.NoError(t, os.Remove(filepath.Join(installs.InstallPath(conf, luaPlugin, toolversions.Version{Type: "version", Value: "1.1.0"}), "bin", "dummy")))
+
+		require.NoError(t, RegenerateForPlugin(conf, luaPlugin, &stdout, &stderr))
+
+		// Unrelated plugin's shim was not recreated (same underlying file/inode).
+		rubyAfter, err := os.Stat(rubyOnlyPath)
+		require.NoError(t, err)
+		assert.True(t, os.SameFile(rubyBefore, rubyAfter), "expected unrelated plugin shim not to be rewritten")
+
+		// Removed lua-only shim was deleted.
+		_, err = os.Stat(Path(conf, "lua-only"))
+		assert.True(t, errors.Is(err, os.ErrNotExist))
+
+		// Shared shim keeps lua 2.0.0 and ruby 3.0.0, and drops lua 1.1.0.
+		sharedVersions, err := GetToolsAndVersionsFromShimFile(Path(conf, "dummy"))
+		require.NoError(t, err)
+		assert.Equal(t, []toolversions.ToolVersions{
+			{Name: "lua", Versions: []string{"2.0.0"}},
+			{Name: "ruby", Versions: []string{"3.0.0"}},
+		}, sharedVersions)
+
+		// Now remove lua 2.0.0's copy of shared "dummy": ruby 3.0.0 must still remain.
+		require.NoError(t, os.Remove(filepath.Join(installs.InstallPath(conf, luaPlugin, toolversions.Version{Type: "version", Value: "2.0.0"}), "bin", "dummy")))
+		require.NoError(t, RegenerateForPlugin(conf, luaPlugin, &stdout, &stderr))
+
+		sharedVersions, err = GetToolsAndVersionsFromShimFile(Path(conf, "dummy"))
+		require.NoError(t, err)
+		assert.Equal(t, []toolversions.ToolVersions{
+			{Name: "ruby", Versions: []string{"3.0.0"}},
+		}, sharedVersions)
+	})
+
+	t.Run("rewrites corrupted or non-executable shims atomically", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		installVersion(t, conf, plugin, "1.1.0")
+		stdout, stderr := buildOutputs()
+		require.NoError(t, RegenerateForPlugin(conf, plugin, &stdout, &stderr))
+
+		shimPath := Path(conf, "dummy")
+		require.NoError(t, os.WriteFile(shimPath, []byte("#!/usr/bin/env bash\n# asdf-plugin: lua 1.1.0\nexec /borked asdf exec \"dummy\" \"$@\""), 0o644))
+
+		require.NoError(t, RegenerateForPlugin(conf, plugin, &stdout, &stderr))
+		content, err := os.ReadFile(shimPath)
+		require.NoError(t, err)
+		assert.Equal(t, "#!/usr/bin/env bash\n# asdf-plugin: lua 1.1.0\nexec asdf exec \"dummy\" \"$@\"", string(content))
+		assert.NoError(t, unix.Access(shimPath, unix.X_OK))
+	})
+
+	t.Run("runs pre and post reshim hooks with updated shims visible and lock released to post hook", func(t *testing.T) {
+		hookDir := t.TempDir()
+		asdfrcPath := filepath.Join(hookDir, "asdfrc")
+		t.Setenv("ASDF_CONFIG_FILE", asdfrcPath)
+
+		conf, plugin := generateConfig(t)
+		installVersion(t, conf, plugin, "1.1.0")
+		installVersion(t, conf, plugin, "2.0.0")
+
+		shimPath := Path(conf, "dummy")
+		lockPath := filepath.Join(conf.DataDir, shimLockFileName)
+		startedFile := filepath.Join(hookDir, "post-started")
+		releaseFile := filepath.Join(hookDir, "post-release")
+
+		preScript := filepath.Join(hookDir, "pre.sh")
+		postScript := filepath.Join(hookDir, "post.sh")
+		require.NoError(t, os.WriteFile(preScript, []byte(fmt.Sprintf(
+			"#!/usr/bin/env bash\nexists=no\nif [ -e %q ]; then exists=yes; fi\necho \"pre_reshim $1 exists=$exists\"\n",
+			shimPath,
+		)), 0o755))
+		require.NoError(t, os.WriteFile(postScript, []byte(fmt.Sprintf(
+			"#!/usr/bin/env bash\n"+
+				"v1=$(grep -c 'asdf-plugin: lua 1.1.0' %q || true)\n"+
+				"v2=$(grep -c 'asdf-plugin: lua 2.0.0' %q || true)\n"+
+				"if [ \"$1\" = \"1.1.0\" ]; then\n"+
+				"  touch %q\n"+
+				"  for _ in $(seq 1 200); do [ -e %q ] && break; sleep 0.01; done\n"+
+				"fi\n"+
+				"echo \"post_reshim $1 v1=$v1 v2=$v2\"\n",
+			shimPath, shimPath, startedFile, releaseFile,
+		)), 0o755))
+
+		hookCfg := fmt.Sprintf("pre_asdf_reshim_lua = %s $@\npost_asdf_reshim_lua = %s $@\n", preScript, postScript)
+		require.NoError(t, os.WriteFile(asdfrcPath, []byte(hookCfg), 0o600))
+
+		lockCheckErr := make(chan error, 1)
+		go func() {
+			defer func() { _ = os.WriteFile(releaseFile, nil, 0o600) }()
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				if _, err := os.Stat(startedFile); err == nil {
+					f, err := os.OpenFile(lockPath, os.O_RDWR, 0o666)
+					if err != nil {
+						lockCheckErr <- fmt.Errorf("open lock file: %w", err)
+						return
+					}
+					err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+					if err == nil {
+						_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
+					}
+					_ = f.Close()
+					lockCheckErr <- err
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			lockCheckErr <- errors.New("timed out waiting for post_asdf_reshim hook")
+		}()
+
+		stdout, stderr := buildOutputs()
+		require.NoError(t, RegenerateForPlugin(conf, plugin, &stdout, &stderr))
+		require.NoError(t, <-lockCheckErr, "expected shims.lock to be released before post_asdf_reshim hook runs")
+
+		want := "pre_reshim 1.1.0 exists=no\npre_reshim 2.0.0 exists=no\npost_reshim 1.1.0 v1=1 v2=1\npost_reshim 2.0.0 v1=1 v2=1\n"
+		assert.Equal(t, want, stdout.String())
+	})
+
+	t.Run("handles plugin with zero installed versions", func(t *testing.T) {
+		conf, luaPlugin := generateConfig(t)
+		rubyPlugin := installPlugin(t, conf, "dummy_plugin", "ruby")
+
+		// No-op when shims directory does not yet exist.
+		stdout, stderr := buildOutputs()
+		require.NoError(t, RegenerateForPlugin(conf, luaPlugin, &stdout, &stderr))
+		_, err := os.Stat(Directory(conf))
+		assert.True(t, errors.Is(err, os.ErrNotExist))
+
+		// Seed exclusive and shared shims, then remove lua's installs directory.
+		installVersion(t, conf, luaPlugin, "1.1.0")
+		installVersion(t, conf, rubyPlugin, "3.0.0")
+		luaOnlyBin := filepath.Join(installs.InstallPath(conf, luaPlugin, toolversions.Version{Type: "version", Value: "1.1.0"}), "bin", "lua-only")
+		require.NoError(t, os.WriteFile(luaOnlyBin, []byte("#!/usr/bin/env bash\necho lua\n"), 0o755))
+		require.NoError(t, RegenerateAll(conf, &stdout, &stderr))
+
+		require.NoError(t, os.RemoveAll(filepath.Join(conf.DataDir, "installs", "lua")))
+		require.NoError(t, RegenerateForPlugin(conf, luaPlugin, &stdout, &stderr))
+
+		_, err = os.Stat(Path(conf, "lua-only"))
+		assert.True(t, errors.Is(err, os.ErrNotExist))
+
+		sharedVersions, err := GetToolsAndVersionsFromShimFile(Path(conf, "dummy"))
+		require.NoError(t, err)
+		assert.Equal(t, []toolversions.ToolVersions{{Name: "ruby", Versions: []string{"3.0.0"}}}, sharedVersions)
+	})
+
+	t.Run("handles symlinks, broken symlinks, and directory symlinks in shims dir", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		installVersion(t, conf, plugin, "1.1.0")
+		require.NoError(t, ensureShimDirExists(conf))
+
+		shimDir := Directory(conf)
+		otherDir := t.TempDir()
+		require.NoError(t, os.Symlink(otherDir, filepath.Join(shimDir, "dir-link")))
+		require.NoError(t, os.Symlink(filepath.Join(otherDir, "missing"), filepath.Join(shimDir, "broken-link")))
+
+		// Replace a symlinked shim with a regular file when reshimming its plugin.
+		targetFile := filepath.Join(otherDir, "dummy-target")
+		require.NoError(t, os.WriteFile(targetFile, []byte("#!/usr/bin/env bash\n# asdf-plugin: lua 1.1.0\nexec asdf exec \"dummy\" \"$@\""), 0o755))
+		require.NoError(t, os.Symlink(targetFile, Path(conf, "dummy")))
+
+		stdout, stderr := buildOutputs()
+		require.NoError(t, RegenerateForPlugin(conf, plugin, &stdout, &stderr))
+
+		info, err := os.Lstat(Path(conf, "dummy"))
+		require.NoError(t, err)
+		assert.True(t, info.Mode().IsRegular(), "expected symlinked shim to be replaced by a regular file")
+	})
+
+	t.Run("GenerateAll preserves existing path versions while atomically updating shims", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		installVersion(t, conf, plugin, "1.1.0")
+
+		pathDir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(pathDir, "bin"), 0o755))
+		pathBin := filepath.Join(pathDir, "bin", "dummy")
+		require.NoError(t, os.WriteFile(pathBin, []byte("#!/usr/bin/env bash\necho path\n"), 0o755))
+
+		stdout, stderr := buildOutputs()
+		require.NoError(t, GenerateForVersion(conf, plugin, toolversions.Version{Type: "path", Value: pathDir}, &stdout, &stderr))
+		require.NoError(t, GenerateAll(conf, &stdout, &stderr))
+
+		versions, err := GetToolsAndVersionsFromShimFile(Path(conf, "dummy"))
+		require.NoError(t, err)
+		assert.Equal(t, []toolversions.ToolVersions{
+			{Name: "lua", Versions: []string{"1.1.0", "path:" + pathDir}},
+		}, versions)
+	})
+}
+
+func TestConcurrentReshimNeverExposesIncompleteShims(t *testing.T) {
+	conf, plugin := generateConfig(t)
+	baseVersions := []string{"1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"}
+	for _, v := range baseVersions {
+		installVersion(t, conf, plugin, v)
+	}
+	// Extra version toggled on/off to force actual atomic rewrites on every iteration.
+	installVersion(t, conf, plugin, "6.0.0")
+	toggleBin := filepath.Join(installs.InstallPath(conf, plugin, toolversions.Version{Type: "version", Value: "6.0.0"}), "bin", "dummy")
+
+	currentDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(currentDir, ".tool-versions"), []byte("lua 1.0.0\n"), 0o666))
+
+	stdout, stderr := buildOutputs()
+	require.NoError(t, RegenerateAll(conf, &stdout, &stderr))
+
+	var done atomic.Bool
+	var wg sync.WaitGroup
+	errCh := make(chan error, 64)
+
+	// Reader goroutines continuously read the shim file and resolve "dummy" via FindExecutable.
+	for range 3 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			shimPath := Path(conf, "dummy")
+			for !done.Load() {
+				content, err := os.ReadFile(shimPath)
+				if err != nil {
+					errCh <- fmt.Errorf("read shim failed: %w", err)
+					return
+				}
+				if len(content) == 0 {
+					errCh <- errors.New("observed empty shim")
+					return
+				}
+				parsed := toolversions.Unique(parse(string(content)))
+				if len(parsed) != 1 || parsed[0].Name != "lua" {
+					errCh <- fmt.Errorf("observed invalid shim contents: %q", string(content))
+					return
+				}
+				for _, v := range baseVersions {
+					if !strings.Contains(string(content), "# asdf-plugin: lua "+v) {
+						errCh <- fmt.Errorf("observed partial shim missing %s: %q", v, string(content))
+						return
+					}
+				}
+				_, _, ver, found, err := FindExecutable(conf, "dummy", currentDir)
+				if err != nil || !found || ver != "1.0.0" {
+					errCh <- fmt.Errorf("FindExecutable failed: found=%v ver=%q err=%v", found, ver, err)
+					return
+				}
+			}
+		}()
+	}
+
+	// Concurrent writers: one toggling version 6.0.0 and calling RegenerateForPlugin,
+	// another running RegenerateAll concurrently.
+	var writerWG sync.WaitGroup
+	writerWG.Add(2)
+	go func() {
+		defer writerWG.Done()
+		for i := range 20 {
+			if i%2 == 0 {
+				_ = os.Remove(toggleBin)
+			} else {
+				_ = os.WriteFile(toggleBin, []byte("#!/usr/bin/env bash\necho 6.0.0\n"), 0o755)
+			}
+			out, errOut := buildOutputs()
+			if err := RegenerateForPlugin(conf, plugin, &out, &errOut); err != nil {
+				errCh <- fmt.Errorf("RegenerateForPlugin failed: %w", err)
+				return
+			}
+		}
+	}()
+	go func() {
+		defer writerWG.Done()
+		for range 15 {
+			out, errOut := buildOutputs()
+			if err := RegenerateAll(conf, &out, &errOut); err != nil {
+				errCh <- fmt.Errorf("RegenerateAll failed: %w", err)
+				return
+			}
+		}
+	}()
+
+	writerWG.Wait()
+	done.Store(true)
+	wg.Wait()
+	close(errCh)
+
+	for err := range errCh {
+		require.NoError(t, err)
+	}
+
+	// Ensure no leftover temp files remain in the shims directory.
+	entries, err := os.ReadDir(Directory(conf))
+	require.NoError(t, err)
+	for _, entry := range entries {
+		assert.False(t, strings.HasPrefix(entry.Name(), shimTempPrefix), "found leftover temp file %s", entry.Name())
+	}
 }
 
 func TestGenerateForPluginVersions(t *testing.T) {
