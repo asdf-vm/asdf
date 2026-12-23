@@ -196,12 +196,24 @@ func Format(version Version) string {
 	}
 }
 
+var fsReplacer = strings.NewReplacer("/", "-", `\`, "-")
+
 // FormatForFS takes a versionType and version strings and generate a version
-// string suitable for the file system
+// string suitable for the file system. Versions are opaque strings, so the
+// result is always a single directory name and never a path. Only the `path`
+// type, which is never passed through this function, may refer to arbitrary
+// locations.
 func FormatForFS(version Version) string {
 	switch version.Type {
 	case "ref":
-		return fmt.Sprintf("ref-%s", version.Value)
+		return fmt.Sprintf("ref-%s", fsReplacer.Replace(version.Value))
+	case "version":
+		name := fsReplacer.Replace(version.Value)
+		if strings.Trim(name, ".") == "" {
+			return "-"
+		}
+
+		return name
 	default:
 		return version.Value
 	}

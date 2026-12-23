@@ -582,7 +582,7 @@ func TestVersionStringCannotAffectPathsOutsideInstallDir(t *testing.T) {
 
 		err := cleanupStaleIncomplete(conf, plugin, toolversions.Parse(traversalVersion))
 
-		assert.Error(t, err)
+		assert.Nil(t, err)
 		assert.FileExists(t, victimFile)
 	})
 
