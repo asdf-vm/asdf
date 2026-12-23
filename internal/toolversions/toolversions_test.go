@@ -413,6 +413,35 @@ func TestFormatForFS(t *testing.T) {
 	t.Run("returns version prefixed with 'ref-' when version type is ref", func(t *testing.T) {
 		assert.Equal(t, FormatForFS(Version{Type: "ref", Value: "foobar"}), "ref-foobar")
 	})
+
+	t.Run("replaces path separators with dashes", func(t *testing.T) {
+		assert.Equal(t, "..-..-x", FormatForFS(Version{Type: "version", Value: "../../x"}))
+		assert.Equal(t, "a-b", FormatForFS(Version{Type: "version", Value: `a\b`}))
+		assert.Equal(t, "ref-feature-foo", FormatForFS(Version{Type: "ref", Value: "feature/foo"}))
+	})
+
+	t.Run("replaces names that refer to directories with a dash", func(t *testing.T) {
+		assert.Equal(t, "-", FormatForFS(Version{Type: "version", Value: ""}))
+		assert.Equal(t, "-", FormatForFS(Version{Type: "version", Value: "."}))
+		assert.Equal(t, "-", FormatForFS(Version{Type: "version", Value: ".."}))
+		assert.Equal(t, "-", FormatForFS(Version{Type: "version", Value: "..."}))
+	})
+}
+
+func TestFormatForFSNeverProducesPaths(t *testing.T) {
+	for _, value := range []string{"", ".", "..", "../x", "../../x", "a/b", "a/../../x", "/etc", `..\x`, "1.0/../../../x", "%2F", "%"} {
+		for _, versionType := range []string{"version", "ref"} {
+			t.Run(versionType+":"+value, func(t *testing.T) {
+				name := FormatForFS(Version{Type: versionType, Value: value})
+
+				assert.NotEmpty(t, name)
+				assert.NotContains(t, name, "/")
+				assert.NotContains(t, name, `\`)
+				assert.NotEqual(t, ".", name)
+				assert.NotEqual(t, "..", name)
+			})
+		}
+	}
 }
 
 func TestVersionStringFromFSFormat(t *testing.T) {
