@@ -552,6 +552,56 @@ func TestUninstall(t *testing.T) {
 	})
 }
 
+func TestVersionStringCannotAffectPathsOutsideInstallDir(t *testing.T) {
+	// "../../victim" from <data>/installs/<plugin> resolves to <data>/victim
+	const traversalVersion = "../../victim"
+
+	setup := func(t *testing.T) (config.Config, plugins.Plugin, string) {
+		t.Helper()
+		conf, plugin := generateConfig(t)
+		victimFile := filepath.Join(conf.DataDir, "victim", "MARKER")
+		assert.Nil(t, os.MkdirAll(filepath.Dir(victimFile), 0o755))
+		assert.Nil(t, os.WriteFile(victimFile, []byte("keep"), 0o644))
+		return conf, plugin, victimFile
+	}
+
+	t.Run("failed install does not delete directory outside install dir", func(t *testing.T) {
+		conf, plugin, victimFile := setup(t)
+		failing := []byte("#!/usr/bin/env bash\nexit 1\n")
+		assert.Nil(t, os.WriteFile(filepath.Join(plugin.Dir, "bin", "install"), failing, 0o755))
+
+		stdout, stderr := buildOutputs()
+		err := InstallOneVersion(conf, plugin, traversalVersion, false, &stdout, &stderr)
+
+		assert.Error(t, err)
+		assert.FileExists(t, victimFile)
+	})
+
+	t.Run("stale marker cleanup does not delete directory outside install dir", func(t *testing.T) {
+		conf, plugin, victimFile := setup(t)
+
+		err := cleanupStaleIncomplete(conf, plugin, toolversions.Parse(traversalVersion))
+
+		assert.Error(t, err)
+		assert.FileExists(t, victimFile)
+	})
+
+	t.Run("uninstall does not delete another plugin's install dir", func(t *testing.T) {
+		// "../victim" resolves to <data>/installs/victim, while its lock marker
+		// path <data>/locks/victim does not exist, so the version looks installed.
+		conf, plugin, _ := setup(t)
+		victimFile := filepath.Join(conf.DataDir, "installs", "victim", "MARKER")
+		assert.Nil(t, os.MkdirAll(filepath.Dir(victimFile), 0o755))
+		assert.Nil(t, os.WriteFile(victimFile, []byte("keep"), 0o644))
+
+		stdout, stderr := buildOutputs()
+		err := Uninstall(conf, plugin, "../victim", &stdout, &stderr)
+
+		assert.Error(t, err)
+		assert.FileExists(t, victimFile)
+	})
+}
+
 // Helper functions
 func buildOutputs() (strings.Builder, strings.Builder) {
 	var stdout strings.Builder
