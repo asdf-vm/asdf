@@ -84,6 +84,41 @@ func TestWriteToolVersionsToFile(t *testing.T) {
 	})
 }
 
+func TestGetAllToolsAndVersionsInContent_IgnoresControlCharacters(t *testing.T) {
+	for name, input := range map[string]string{
+		"escape sequence in version": "lua 1.0.0\x1b[2J",
+		"escape sequence in tool":    "l\x1b]0;x\x07ua 1.0.0",
+		"carriage return":            "lua 1.0.0\rfake",
+		"null byte":                  "lua 1.0.0\x00",
+		"del character":              "lua 1.0.0\x7f",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Empty(t, getAllToolsAndVersionsInContent(input))
+		})
+	}
+
+	t.Run("valid lines around an invalid one are kept", func(t *testing.T) {
+		assert.Equal(t,
+			[]ToolVersions{{Name: "lua", Versions: []string{"1.0.0"}}, {Name: "ruby", Versions: []string{"3.0.0"}}},
+			getAllToolsAndVersionsInContent("lua 1.0.0\nnode 1\x1b[2J\nruby 3.0.0"),
+		)
+	})
+
+	t.Run("CRLF line endings are still accepted", func(t *testing.T) {
+		assert.Equal(t,
+			[]ToolVersions{{Name: "lua", Versions: []string{"1.0.0"}}},
+			getAllToolsAndVersionsInContent("lua 1.0.0\r\n"),
+		)
+	})
+
+	t.Run("invalid lines are preserved when file is rewritten", func(t *testing.T) {
+		assert.Equal(t,
+			"node 1\x1b[2J\nlua 1.2.3\n",
+			updateContentWithToolVersions("node 1\x1b[2J", []ToolVersions{{Name: "lua", Versions: []string{"1.2.3"}}}),
+		)
+	})
+}
+
 func TestUpdateContentWithToolVersions(t *testing.T) {
 	tests := []struct {
 		desc         string
