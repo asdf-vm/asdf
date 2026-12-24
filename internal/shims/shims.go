@@ -97,8 +97,14 @@ func FindExecutable(conf config.Config, shimName, currentDirectory string) (path
 				// can provide the executable without being listed in the shim.
 				var tempVersions []string
 				for _, candidate := range versions.Versions {
-					kind := toolversions.Parse(candidate).Type
-					if kind == "system" || kind == "path" || slices.Contains(shimToolVersion.Versions, candidate) {
+					parsedVersion := toolversions.Parse(candidate)
+					// Relative paths resolve against the current directory, which
+					// would let a project run its own executables in place of the
+					// tool's, so only absolute paths are accepted.
+					if parsedVersion.Type == "path" && !filepath.IsAbs(parsedVersion.Value) {
+						continue
+					}
+					if parsedVersion.Type == "system" || parsedVersion.Type == "path" || slices.Contains(shimToolVersion.Versions, candidate) {
 						tempVersions = append(tempVersions, candidate)
 					}
 				}

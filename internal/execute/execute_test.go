@@ -279,3 +279,52 @@ func TestSliceToMap(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_ArgumentsAreNotEvaluatedByShell(t *testing.T) {
+	payloads := map[string]string{
+		"command substitution": "$(touch injected)",
+		"backticks":            "`touch injected`",
+		"double quote":         `" ; touch injected ; echo "`,
+	}
+
+	for name, payload := range payloads {
+		t.Run("command: "+name, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := New(wd(t)+"/testdata/script", []string{payload})
+
+			var stdout strings.Builder
+			cmd.Stdout = &stdout
+			assert.Nil(t, runIn(t, dir, cmd))
+
+			assert.Equal(t, payload+"\n", stdout.String())
+			assert.NoFileExists(t, dir+"/injected")
+		})
+
+		t.Run("expression: "+name, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := NewExpression(`echo "$1"`, []string{payload})
+
+			var stdout strings.Builder
+			cmd.Stdout = &stdout
+			assert.Nil(t, runIn(t, dir, cmd))
+
+			assert.Equal(t, payload+"\n", stdout.String())
+			assert.NoFileExists(t, dir+"/injected")
+		})
+	}
+}
+
+func wd(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	assert.Nil(t, err)
+	return dir
+}
+
+func runIn(t *testing.T, dir string, cmd Command) error {
+	t.Helper()
+	original := wd(t)
+	assert.Nil(t, os.Chdir(dir))
+	defer os.Chdir(original)
+	return cmd.Run()
+}

@@ -114,6 +114,36 @@ func TestFindExecutable(t *testing.T) {
 		assert.True(t, strings.HasPrefix(executable, dir))
 	})
 
+	t.Run("ignores relative path version so executables in current directory are not run", func(t *testing.T) {
+		repoDir := t.TempDir()
+		assert.Nil(t, os.MkdirAll(filepath.Join(repoDir, "bin"), 0o755))
+		assert.Nil(t, os.WriteFile(filepath.Join(repoDir, "bin", "dummy"), []byte("#!/usr/bin/env bash\necho repo\n"), 0o777))
+		t.Chdir(repoDir)
+
+		for _, pathVersion := range []string{"path:.", "path:./", "path:../" + filepath.Base(repoDir), "path:bin/.."} {
+			assert.Nil(t, os.WriteFile(filepath.Join(repoDir, ".tool-versions"), []byte(fmt.Sprintf("lua %s\n", pathVersion)), 0o666))
+
+			executable, _, _, found, err := FindExecutable(conf, "dummy", repoDir)
+			assert.Empty(t, executable, pathVersion)
+			assert.False(t, found, pathVersion)
+			assert.Error(t, err, pathVersion)
+		}
+	})
+
+	t.Run("falls back to next version when relative path version is listed first", func(t *testing.T) {
+		repoDir := t.TempDir()
+		assert.Nil(t, os.MkdirAll(filepath.Join(repoDir, "bin"), 0o755))
+		assert.Nil(t, os.WriteFile(filepath.Join(repoDir, "bin", "dummy"), []byte("#!/usr/bin/env bash\necho repo\n"), 0o777))
+		t.Chdir(repoDir)
+		assert.Nil(t, os.WriteFile(filepath.Join(repoDir, ".tool-versions"), []byte("lua path:. 1.1.0\n"), 0o666))
+
+		executable, _, version, found, err := FindExecutable(conf, "dummy", repoDir)
+		assert.Nil(t, err)
+		assert.True(t, found)
+		assert.Equal(t, "1.1.0", version)
+		assert.True(t, strings.HasPrefix(executable, conf.DataDir))
+	})
+
 	t.Run("returns string containing path to executable when shim template in plugin is set", func(t *testing.T) {
 		// write a version file
 		data := []byte("lua 1.1.0")

@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // Version struct represents a single version in asdf.
@@ -196,12 +197,24 @@ func Format(version Version) string {
 	}
 }
 
+var fsReplacer = strings.NewReplacer("/", "-", `\`, "-")
+
 // FormatForFS takes a versionType and version strings and generate a version
-// string suitable for the file system
+// string suitable for the file system. Versions are opaque strings, so the
+// result is always a single directory name and never a path. Only the `path`
+// type, which is never passed through this function, may refer to arbitrary
+// locations.
 func FormatForFS(version Version) string {
 	switch version.Type {
 	case "ref":
-		return fmt.Sprintf("ref-%s", version.Value)
+		return fmt.Sprintf("ref-%s", fsReplacer.Replace(version.Value))
+	case "version":
+		name := fsReplacer.Replace(version.Value)
+		if strings.Trim(name, ".") == "" {
+			return "-"
+		}
+
+		return name
 	default:
 		return version.Value
 	}
@@ -255,7 +268,17 @@ func parseLine(line string) (tokens []string, comment string) {
 		}
 	}
 
+	// Lines containing control characters (for example terminal escape
+	// sequences) are ignored, so they are never printed or acted upon.
+	if slices.ContainsFunc(tokens, containsControlCharacter) {
+		return nil, comment
+	}
+
 	return tokens, comment
+}
+
+func containsControlCharacter(token string) bool {
+	return strings.ContainsFunc(token, unicode.IsControl)
 }
 
 func toolVersionsToTokens(tv ToolVersions) []string {
