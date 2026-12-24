@@ -1,5 +1,11 @@
 # Getting Started
 
+## Supported operating systems
+
+asdf officially supports Linux and macOS, and pre-compiled binaries are only published for these operating systems.
+
+Native Windows is not supported. On Windows, asdf should work under WSL2; see the [FAQ](/more/faq.md#wsl2-support) for details. WSL1 is not officially supported.
+
 ## 1. Install asdf
 
 asdf can be installed in several different ways:
