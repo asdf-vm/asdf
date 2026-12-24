@@ -101,7 +101,10 @@ func FindExecutable(conf config.Config, shimName, currentDirectory string) (path
 
 				parsedVersions := toolversions.ParseSlice(versions.Versions)
 				for _, parsedVersion := range parsedVersions {
-					if parsedVersion.Type == "path" {
+					// Relative paths resolve against the current directory, which
+					// would let a project run its own executables in place of the
+					// tool's, so only absolute paths are accepted.
+					if parsedVersion.Type == "path" && filepath.IsAbs(parsedVersion.Value) {
 						tempVersions = append(tempVersions, toolversions.Format(parsedVersion))
 					}
 				}
