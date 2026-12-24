@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // Version struct represents a single version in asdf.
@@ -267,7 +268,17 @@ func parseLine(line string) (tokens []string, comment string) {
 		}
 	}
 
+	// Lines containing control characters (for example terminal escape
+	// sequences) are ignored, so they are never printed or acted upon.
+	if slices.ContainsFunc(tokens, containsControlCharacter) {
+		return nil, comment
+	}
+
 	return tokens, comment
+}
+
+func containsControlCharacter(token string) bool {
+	return strings.ContainsFunc(token, unicode.IsControl)
 }
 
 func toolVersionsToTokens(tv ToolVersions) []string {
