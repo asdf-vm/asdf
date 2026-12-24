@@ -9,7 +9,7 @@ not covered under this security policy.**
 <!-- x-release-please-start-version -->
 
 ```
-0.20.2
+0.20.3
 ```
 
 <!-- x-release-please-end -->

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.20.3](https://github.com/asdf-vm/asdf/compare/v0.20.2...v0.20.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* ensure versions are always treated as a single path segment ([#2375](https://github.com/asdf-vm/asdf/issues/2375)) ([9ad49ee](https://github.com/asdf-vm/asdf/commit/9ad49eeea685f3f7768a61b470d19be799998648))
+* ignore .tool-versions lines containing control characters ([#2378](https://github.com/asdf-vm/asdf/issues/2378)) ([fde6e33](https://github.com/asdf-vm/asdf/commit/fde6e335b8e88a1483ef4038bd115113a2ea5654))
+* ignore relative path versions when resolving shim executables ([#2379](https://github.com/asdf-vm/asdf/issues/2379)) ([b3da9ac](https://github.com/asdf-vm/asdf/commit/b3da9ac1ffd6027ec64b049388179dac1d462880))
+* pass command and expression arguments as positional parameters ([#2377](https://github.com/asdf-vm/asdf/issues/2377)) ([9b60d79](https://github.com/asdf-vm/asdf/commit/9b60d790be742464f2eba7f43a062dc26e577e52))
+
 ## [0.20.2](https://github.com/asdf-vm/asdf/compare/v0.20.1...v0.20.2) (2026-09-22)
 
 
