@@ -50,6 +50,15 @@ func TestInstallPath(t *testing.T) {
 		assert.Equal(t, path, filepath.Join(homeDir, "src", "elixir"))
 	})
 
+	t.Run("keeps the rest of a ~/ path version verbatim", func(t *testing.T) {
+		homeDir, err := os.UserHomeDir()
+		assert.Nil(t, err)
+
+		version := toolversions.Version{Type: "path", Value: "~/link/../elixir"}
+		path := InstallPath(conf, plugin, version)
+		assert.Equal(t, path, homeDir+"/link/../elixir")
+	})
+
 	t.Run("leaves a path version without a leading ~/ unchanged", func(t *testing.T) {
 		for _, value := range []string{"/opt/elixir", "foo/bar", "~elixir/src", "src/~/elixir"} {
 			version := toolversions.Version{Type: "path", Value: value}

@@ -68,8 +68,8 @@ func InstallPath(conf config.Config, plugin plugins.Plugin, version toolversions
 
 // resolveUserPath expands a leading `~/` to the current user's home directory.
 // A `.tool-versions` file is read directly rather than by a shell, so nothing
-// else expands the `~` in a `path:~/src/elixir` version. Any other string is
-// returned unchanged.
+// else expands the `~` in a `path:~/src/elixir` version. The rest of the path is
+// kept verbatim (no cleaning of `..`). Any other string is returned unchanged.
 func resolveUserPath(path string) string {
 	if !strings.HasPrefix(path, "~/") {
 		return path
@@ -80,7 +80,7 @@ func resolveUserPath(path string) string {
 		return path
 	}
 
-	return filepath.Join(homeDir, path[2:])
+	return homeDir + path[1:]
 }
 
 // DownloadPath returns the download path for a particular plugin and version
