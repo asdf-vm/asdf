@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/asdf-vm/asdf/internal/execute"
@@ -14,6 +15,8 @@ import (
 
 // DefaultRemoteName for Git repositories in asdf
 const DefaultRemoteName = "origin"
+
+var commitID = regexp.MustCompile(`^([[:xdigit:]]{40}|[[:xdigit:]]{64})$`)
 
 // Repoer is an interface for operations that can be applied to asdf plugins.
 // Right now we only support Git, but in the future we might have other
@@ -43,11 +46,19 @@ func NewRepo(directory string) Repo {
 func (r Repo) Clone(pluginURL, ref string) error {
 	cmdStr := []string{"git", "clone", "--depth", "1", pluginURL, r.Directory}
 
-	if ref != "" {
+	// --branch accepts branches and tags, but not a commit ID. A pinned
+	// commit may be older than the tip of the remote's default branch.
+	pinned := commitID.MatchString(ref)
+	if pinned {
+		cmdStr = []string{"git", "clone", "--no-checkout", pluginURL, r.Directory}
+	} else if ref != "" {
 		cmdStr = []string{"git", "clone", "--depth", "1", pluginURL, r.Directory, "--branch", ref}
 	}
 
 	_, stderr, err := exec(cmdStr)
+	if err == nil && pinned {
+		_, stderr, err = exec([]string{"git", "-C", r.Directory, "checkout", "--detach", ref})
+	}
 	if err != nil {
 		return fmt.Errorf("unable to clone plugin: %s", stdErrToErrMsg(stderr))
 	}
