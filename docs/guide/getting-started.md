@@ -193,6 +193,10 @@ Add the following to `~/.zshrc`:
 export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
 ```
 
+**Note**
+
+Apps started from the macOS Dock or Finder, such as VS Code and other IDEs, don't read `~/.zshrc`, so they won't find the shims. To make asdf tools available to them, add the same line to `~/.zprofile` as well.
+
 ###### Custom data directory (optional)
 
 Add the following to `~/.zshrc` above the line you added above:
