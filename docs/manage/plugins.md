@@ -65,6 +65,15 @@ asdf plugin update <name>
 
 This update will fetch the _latest commit_ on the _default branch_ of the _origin_ of the plugin repository. Versioned plugins and updates are currently being developed ([#916](https://github.com/asdf-vm/asdf/pull/916))
 
+If `asdf install` reports `Authenticity of checksum file can not be assured` after a new tool release, update the plugin before retrying the installation:
+
+```shell
+asdf plugin update <name>
+asdf install <name> <version>
+```
+
+This fetches the latest plugin definitions, including any updated version or checksum handling.
+
 ## Remove
 
 ```bash
