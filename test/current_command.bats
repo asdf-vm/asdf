@@ -181,3 +181,54 @@ dummy 1.2.0 $PROJECT_DIR/.tool-versions true"
   condensed_output="$(sed -e 's/ [ ]*/ /g' <<<"$output")"
   [ "$condensed_output" = "$expected" ]
 }
+
+@test "current --version-only should print only the version" {
+  cd "$PROJECT_DIR"
+  echo 'dummy 1.1.0' >>"$PROJECT_DIR/.tool-versions"
+
+  run asdf current --version-only "dummy"
+  [ "$status" -eq 0 ]
+  [ "$output" = "1.1.0" ]
+}
+
+@test "current --version-only should print multiple versions on one line" {
+  cd "$PROJECT_DIR"
+  echo "dummy 1.2.0 1.1.0" >>"$PROJECT_DIR/.tool-versions"
+
+  run asdf current --version-only "dummy"
+  [ "$status" -eq 0 ]
+  [ "$output" = "1.2.0 1.1.0" ]
+}
+
+@test "current --version-only should print nothing to stdout when no version is set" {
+  cd "$PROJECT_DIR"
+
+  run --separate-stderr asdf current --version-only "dummy"
+  [ "$status" -eq 126 ]
+  [ "$output" = "" ]
+  [ "${stderr:?}" = "No version is set for dummy" ]
+}
+
+@test "current --version-only should error when the version isn't installed" {
+  cd "$PROJECT_DIR"
+  echo 'dummy 9.9.9' >>"$PROJECT_DIR/.tool-versions"
+
+  run --separate-stderr asdf current --version-only "dummy"
+  [ "$status" -eq 1 ]
+  [ "$output" = "9.9.9" ]
+  [ "${stderr:?}" = "dummy 9.9.9 is not installed" ]
+}
+
+@test "current --version-only should error when the plugin doesn't exist" {
+  run --separate-stderr asdf current --version-only "foobar"
+  [ "$status" -eq 1 ]
+  [ "$output" = "" ]
+  [ "${stderr:?}" = "No such plugin: foobar" ]
+}
+
+@test "current --version-only should error when no tool name is given" {
+  run --separate-stderr asdf current --version-only
+  [ "$status" -eq 1 ]
+  [ "$output" = "" ]
+  [ "${stderr:?}" = "usage: asdf current --version-only <name>" ]
+}

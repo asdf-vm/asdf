@@ -107,9 +107,17 @@ func Execute(version string) {
 						Name:  "no-header",
 						Usage: "Whether or not to print a header line",
 					},
+					&cli.BoolFlag{
+						Name:  "version-only",
+						Usage: "Print only the version set for the given tool",
+					},
 				},
 				Action: func(_ context.Context, cmd *cli.Command) error {
 					tool := cmd.Args().Get(0)
+
+					if cmd.Bool("version-only") {
+						return currentVersionOnlyCommand(logger, tool)
+					}
 
 					noHeader := cmd.Bool("no-header")
 					return currentCommand(logger, tool, noHeader)
@@ -455,6 +463,44 @@ func currentCommand(logger *log.Logger, tool string, noHeader bool) error {
 	} else {
 		fmt.Printf("No such plugin: %s\n", tool)
 		return err
+	}
+
+	return nil
+}
+
+// currentVersionOnlyCommand prints the version set for a tool and nothing else
+// on stdout, so scripts can capture it. Exit codes match currentCommand.
+func currentVersionOnlyCommand(logger *log.Logger, tool string) error {
+	if tool == "" {
+		return cli.Exit("usage: asdf current --version-only <name>", 1)
+	}
+
+	conf, err := config.LoadConfig()
+	if err != nil {
+		logger.Printf("error loading config: %s", err)
+		return err
+	}
+
+	currentDir, err := os.Getwd()
+	if err != nil {
+		logger.Printf("unable to get current directory: %s", err)
+		return err
+	}
+
+	plugin, err := loadPlugin(logger, conf, tool)
+	if err != nil {
+		return err
+	}
+
+	toolversion, versionFound, versionInstalled := getVersionInfo(conf, plugin, currentDir)
+	if !versionFound {
+		return cli.Exit(fmt.Sprintf("No version is set for %s", tool), 126)
+	}
+
+	fmt.Println(formatVersions(toolversion.Versions))
+
+	if !versionInstalled {
+		return cli.Exit(fmt.Sprintf("%s %s is not installed", tool, toolversion.Versions[0]), 1)
 	}
 
 	return nil

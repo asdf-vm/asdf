@@ -18,6 +18,8 @@ asdf current                            Display current version set or being
                                         used for all packages
 asdf current <name>                     Display current version set or being
                                         used for package
+asdf current --version-only <name>      Display only the version, for use in
+                                        scripts
 asdf help <name> [<version>]            Output documentation for plugin and tool
 asdf install                            Install all the package versions listed
                                         in the .tool-versions file
