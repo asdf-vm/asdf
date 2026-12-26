@@ -1552,7 +1552,7 @@ func whereCommand(logger *log.Logger, tool, versionStr string) error {
 			versionStruct := toolversions.Version{Type: "version", Value: versions.Versions[0]}
 			if installs.IsInstalled(conf, plugin, versionStruct) {
 				installPath := installs.InstallPath(conf, plugin, versionStruct)
-				fmt.Printf("%s", installPath)
+				fmt.Printf("%s\n", installPath)
 				return nil
 			}
 		}
@@ -1569,7 +1569,7 @@ func whereCommand(logger *log.Logger, tool, versionStr string) error {
 	}
 
 	installPath := installs.InstallPath(conf, plugin, version)
-	fmt.Printf("%s", installPath)
+	fmt.Printf("%s\n", installPath)
 
 	return nil
 }
