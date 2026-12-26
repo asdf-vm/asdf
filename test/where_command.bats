@@ -21,6 +21,21 @@ teardown() {
   [ "$output" = "$ASDF_DIR/installs/dummy/1.0" ]
 }
 
+@test "where output ends with a trailing newline" {
+  # `run` strips trailing newlines from $output, so compare raw bytes with cmp.
+  printf '%s\n' "$ASDF_DIR/installs/dummy/1.0" >"$BATS_TEST_TMPDIR/expected"
+  asdf where 'dummy' '1.0' >"$BATS_TEST_TMPDIR/actual"
+  cmp "$BATS_TEST_TMPDIR/expected" "$BATS_TEST_TMPDIR/actual"
+}
+
+@test "where with current version output ends with a trailing newline" {
+  echo 'dummy 2.1' >>"$HOME/.tool-versions"
+
+  printf '%s\n' "$ASDF_DIR/installs/dummy/2.1" >"$BATS_TEST_TMPDIR/expected"
+  asdf where 'dummy' >"$BATS_TEST_TMPDIR/actual"
+  cmp "$BATS_TEST_TMPDIR/expected" "$BATS_TEST_TMPDIR/actual"
+}
+
 @test "where understands versions installed by ref" {
   run asdf where 'dummy' 'ref:master'
   [ "$status" -eq 0 ]
