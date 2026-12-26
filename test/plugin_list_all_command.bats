@@ -52,6 +52,11 @@ foo                           http://example.com/foo"
 @test "plugin_list_all skips repo sync because check_duration is set to never" {
   export ASDF_CONFIG_DEFAULT_FILE="$HOME/.asdfrc"
   echo 'plugin_repository_last_check_duration = never' >"$ASDF_CONFIG_DEFAULT_FILE"
+  touch "$ASDF_DIR/plugin-index/repo-updated"
+  # A plugin added to the remote index must not show up without a sync
+  echo "repository = http://example.com/baz" >"$ASDF_DIR/plugin-index-2/plugins/baz"
+  git -C "$ASDF_DIR/plugin-index-2" add -A
+  git -C "$ASDF_DIR/plugin-index-2" commit -q -m "add baz plugin"
   local expected="\
 bar                           http://example.com/bar
 dummy                         http://example.com/dummy

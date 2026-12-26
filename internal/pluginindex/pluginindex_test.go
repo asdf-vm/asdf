@@ -224,6 +224,29 @@ func TestRefresh(t *testing.T) {
 		assert.True(t, updated)
 	})
 
+	t.Run("does not update index again right after a stale index was updated", func(t *testing.T) {
+		dir := t.TempDir()
+		pluginIndex := New(dir, mockIndexURL, false, 10, &MockIndex{Directory: dir})
+
+		updated, err := pluginIndex.Refresh()
+		assert.Nil(t, err)
+		assert.True(t, updated)
+
+		// Make the last update older than the check duration
+		lastUpdate := time.Now().Add(-20 * time.Minute)
+		err = os.Chtimes(filepath.Join(dir, repoUpdatedFilename), lastUpdate, lastUpdate)
+		assert.Nil(t, err)
+
+		updated, err = pluginIndex.Refresh()
+		assert.Nil(t, err)
+		assert.True(t, updated)
+
+		// The update above restarts the check duration, so no update now
+		updated, err = pluginIndex.Refresh()
+		assert.Nil(t, err)
+		assert.False(t, updated)
+	})
+
 	t.Run("returns error when plugin index repo doesn't exist", func(t *testing.T) {
 		dir := t.TempDir()
 
