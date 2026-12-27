@@ -134,7 +134,7 @@ set --erase _asdf_shims
 Add the following to `~/.config/fish/config.fish` above the lines you added above:
 
 ```shell
-set -gx --prepend ASDF_DATA_DIR "/your/custom/data/dir"
+set -gx ASDF_DATA_DIR "/your/custom/data/dir"
 ```
 
 ##### Set up shell completions (optional)
