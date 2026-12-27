@@ -12,9 +12,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/asdf-vm/asdf/internal/config"
+	"github.com/asdf-vm/asdf/internal/data"
 	"github.com/asdf-vm/asdf/internal/hook"
 	"github.com/asdf-vm/asdf/internal/installs"
 	"github.com/asdf-vm/asdf/internal/plugins"
@@ -141,8 +143,177 @@ func InstallVersion(conf config.Config, plugin plugins.Plugin, version toolversi
 	return InstallOneVersion(conf, plugin, resolvedVersion, false, stdOut, stdErr)
 }
 
+// ReinstallAll reinstalls all specified versions of every tool for the current
+// directory.
+func ReinstallAll(conf config.Config, dir string, keepDownload bool, stdOut io.Writer, stdErr io.Writer) (failures []error) {
+	plugins, err := plugins.List(conf, false, false)
+	if err != nil {
+		return []error{fmt.Errorf("unable to list plugins: %w", err)}
+	}
+
+	for _, plugin := range plugins {
+		err := Reinstall(conf, plugin, dir, keepDownload, stdOut, stdErr)
+		if err != nil {
+			failures = append(failures, err)
+		}
+	}
+
+	return failures
+}
+
+// Reinstall reinstalls all specified versions of a tool for the current
+// directory transactionally.
+func Reinstall(conf config.Config, plugin plugins.Plugin, dir string, keepDownload bool, stdOut io.Writer, stdErr io.Writer) error {
+	err := plugin.Exists()
+	if err != nil {
+		return err
+	}
+
+	versions, found, err := resolve.Version(conf, plugin, dir)
+	if err != nil {
+		return err
+	}
+
+	if !found || len(versions.Versions) == 0 {
+		return NoVersionSetError{toolName: plugin.Name}
+	}
+
+	for _, version := range versions.Versions {
+		if err := ReinstallOneVersion(conf, plugin, version, keepDownload, stdOut, stdErr); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ReinstallVersion reinstalls a specific tool version, resolving `latest` if
+// requested, and preserving any existing installation if reinstall fails.
+func ReinstallVersion(conf config.Config, plugin plugins.Plugin, version toolversions.Version, keepDownload bool, stdOut io.Writer, stdErr io.Writer) error {
+	err := plugin.Exists()
+	if err != nil {
+		return err
+	}
+
+	versionStr := version.Value
+	if version.Type == latestVersion {
+		versionStr, err = Latest(plugin, version.Value, stdErr)
+		if err != nil {
+			return err
+		}
+	} else if version.Type == "ref" {
+		versionStr = fmt.Sprintf("ref:%s", version.Value)
+	}
+
+	return ReinstallOneVersion(conf, plugin, versionStr, keepDownload, stdOut, stdErr)
+}
+
+var osExit = os.Exit
+
+type installGuard struct {
+	mu          sync.Mutex
+	interrupted bool
+	finished    bool
+}
+
+// ReinstallOneVersion reinstalls a single version of a tool transactionally.
+// If that version is already installed, it moves the existing installation to a
+// temporary backup directory on the same filesystem before installing, removes
+// the backup on success, and restores it if installation fails or is interrupted.
+func ReinstallOneVersion(conf config.Config, plugin plugins.Plugin, versionStr string, keepDownload bool, stdOut io.Writer, stdErr io.Writer) error {
+	err := plugin.Exists()
+	if err != nil {
+		return err
+	}
+
+	if versionStr == systemVersion {
+		return UninstallableVersionError{toolName: plugin.Name, versionType: systemVersion}
+	}
+
+	version := toolversions.Parse(versionStr)
+	if version.Type == "path" {
+		return UninstallableVersionError{toolName: plugin.Name, versionType: "path"}
+	}
+
+	if err := cleanupStaleIncomplete(conf, plugin, version); err != nil {
+		return fmt.Errorf("failed to cleanup stale incomplete install: %w", err)
+	}
+
+	installDir := installs.InstallPath(conf, plugin, version)
+	if !installs.IsInstalled(conf, plugin, version) {
+		return InstallOneVersion(conf, plugin, versionStr, keepDownload, stdOut, stdErr)
+	}
+
+	// Keep the backup in installs/ (outside installs/<plugin>) so `asdf list`
+	// never lists it during reinstall or after a crash, while staying on the
+	// same filesystem so os.Rename remains atomic.
+	backupParent, err := os.MkdirTemp(filepath.Dir(data.InstallDirectory(conf.DataDir, plugin.Name)), ".reinstall-*")
+	if err != nil {
+		return fmt.Errorf("unable to create backup dir: %w", err)
+	}
+	backupDir := filepath.Join(backupParent, filepath.Base(installDir))
+	if err := os.Rename(installDir, backupDir); err != nil {
+		_ = os.RemoveAll(backupParent)
+		return fmt.Errorf("unable to back up existing installation: %w", err)
+	}
+
+	restoreBackup := func() error {
+		_ = os.RemoveAll(installDir)
+		_ = cleanupStaleIncomplete(conf, plugin, version)
+		if restoreErr := os.Rename(backupDir, installDir); restoreErr != nil {
+			return restoreErr
+		}
+		_ = os.RemoveAll(backupParent)
+		return nil
+	}
+
+	guard := &installGuard{}
+	sigChan := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
+	go func() {
+		select {
+		case <-sigChan:
+			guard.mu.Lock()
+			if !guard.finished {
+				guard.interrupted = true
+				_ = restoreBackup()
+				guard.finished = true
+			}
+			guard.mu.Unlock()
+			osExit(1)
+		case <-done:
+			return
+		}
+	}()
+
+	err = installOneVersion(conf, plugin, versionStr, keepDownload, stdOut, stdErr, guard)
+
+	signal.Stop(sigChan)
+	guard.mu.Lock()
+	if !guard.finished {
+		if err != nil {
+			if restoreErr := restoreBackup(); restoreErr != nil {
+				err = fmt.Errorf("%w (failed to restore previous installation from %s: %v)", err, backupDir, restoreErr)
+			}
+		} else {
+			_ = os.RemoveAll(backupParent)
+		}
+		guard.finished = true
+	}
+	guard.mu.Unlock()
+	close(done)
+
+	return err
+}
+
 // InstallOneVersion installs a specific version of a specific tool
 func InstallOneVersion(conf config.Config, plugin plugins.Plugin, versionStr string, keepDownload bool, stdOut io.Writer, stdErr io.Writer) error {
+	return installOneVersion(conf, plugin, versionStr, keepDownload, stdOut, stdErr, nil)
+}
+
+func installOneVersion(conf config.Config, plugin plugins.Plugin, versionStr string, keepDownload bool, stdOut io.Writer, stdErr io.Writer, guard *installGuard) error {
 	err := plugin.Exists()
 	if err != nil {
 		return err
@@ -186,31 +357,34 @@ func InstallOneVersion(conf config.Config, plugin plugins.Plugin, versionStr str
 		return fmt.Errorf("unable to create install dir: %w", err)
 	}
 
-	// Set up signal handler to clean up on interrupt
-	sigChan := make(chan os.Signal, 1)
-	done := make(chan struct{})
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	stopCleanup := func() {}
+	if guard == nil {
+		// Set up signal handler to clean up on interrupt
+		sigChan := make(chan os.Signal, 1)
+		done := make(chan struct{})
+		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	stopCleanup := func() {
-		signal.Stop(sigChan)
-		select {
-		case <-done:
-		default:
-			close(done)
+		stopCleanup = func() {
+			signal.Stop(sigChan)
+			select {
+			case <-done:
+			default:
+				close(done)
+			}
 		}
+
+		go func() {
+			select {
+			case <-sigChan:
+				os.RemoveAll(installDir)
+				osExit(1)
+			case <-done:
+				return
+			}
+		}()
+
+		defer stopCleanup()
 	}
-
-	go func() {
-		select {
-		case <-sigChan:
-			os.RemoveAll(installDir)
-			os.Exit(1)
-		case <-done:
-			return
-		}
-	}()
-
-	defer stopCleanup()
 
 	concurrency, _ := conf.Concurrency()
 	env := map[string]string{
@@ -243,18 +417,41 @@ func InstallOneVersion(conf config.Config, plugin plugins.Plugin, versionStr str
 
 	err = plugin.RunCallback("install", []string{}, env, stdOut, stdErr)
 	if err != nil {
-		if rmErr := os.RemoveAll(installDir); rmErr != nil {
-			fmt.Fprintf(stdErr, "failed to clean up '%s' due to %s\n", installDir, rmErr)
+		cleanupDir := true
+		if guard != nil {
+			guard.mu.Lock()
+			cleanupDir = !guard.interrupted
+		}
+		if cleanupDir {
+			if rmErr := os.RemoveAll(installDir); rmErr != nil {
+				fmt.Fprintf(stdErr, "failed to clean up '%s' due to %s\n", installDir, rmErr)
+			}
+		}
+		if guard != nil {
+			guard.mu.Unlock()
 		}
 		return fmt.Errorf("failed to run install callback: %w", err)
 	}
 
+	if guard != nil {
+		guard.mu.Lock()
+		if guard.interrupted {
+			guard.mu.Unlock()
+			return errors.New("installation interrupted")
+		}
+	}
 	err = markComplete(conf, plugin, version)
 	if err != nil {
 		if rmErr := os.RemoveAll(installDir); rmErr != nil {
 			fmt.Fprintf(stdErr, "failed to clean up '%s' due to %s\n", installDir, rmErr)
 		}
+		if guard != nil {
+			guard.mu.Unlock()
+		}
 		return fmt.Errorf("failed to mark installation as complete: %w", err)
+	}
+	if guard != nil {
+		guard.mu.Unlock()
 	}
 
 	stopCleanup()

@@ -283,6 +283,20 @@ func Execute(version string) {
 				},
 			},
 			{
+				Name: "reinstall",
+				Flags: []cli.Flag{
+					&cli.BoolFlag{
+						Name:  "keep-download",
+						Usage: "Whether or not to keep download directory after successful reinstall",
+					},
+				},
+				Action: func(_ context.Context, cmd *cli.Command) error {
+					args := cmd.Args()
+					keepDownload := cmd.Bool("keep-download")
+					return reinstallCommand(logger, args.Get(0), args.Get(1), keepDownload)
+				},
+			},
+			{
 				Name: "reshim",
 				Action: func(_ context.Context, cmd *cli.Command) error {
 					args := cmd.Args()
@@ -1180,6 +1194,69 @@ func installCommand(logger *log.Logger, toolName, version string, keepDownload b
 		}
 	}
 
+	return err
+}
+
+func reinstallCommand(logger *log.Logger, toolName, version string, keepDownload bool) error {
+	conf, err := config.LoadConfig()
+	if err != nil {
+		logger.Printf("error loading config: %s", err)
+		return err
+	}
+
+	dir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("unable to fetch current directory: %w", err)
+	}
+
+	if toolName == "" {
+		errs := versions.ReinstallAll(conf, dir, keepDownload, os.Stdout, os.Stderr)
+		if len(errs) > 0 {
+			for _, err := range errs {
+				if _, ok := err.(versions.NoVersionSetError); ok {
+					continue
+				}
+				if _, ok := err.(versions.UninstallableVersionError); ok {
+					msg := fmt.Sprintf("skipping %s\n", err.Error())
+					os.Stderr.Write([]byte(msg))
+					continue
+				}
+				os.Stderr.Write([]byte(err.Error()))
+				os.Stderr.Write([]byte("\n"))
+			}
+
+			filtered := filterInstallErrors(errs)
+			if len(filtered) > 0 {
+				return filtered[0]
+			}
+			return nil
+		}
+		return nil
+	}
+
+	plugin := plugins.New(conf, toolName)
+	if version == "" {
+		err = versions.Reinstall(conf, plugin, dir, keepDownload, os.Stdout, os.Stderr)
+		if err != nil {
+			if _, ok := err.(versions.NoVersionSetError); ok {
+				logger.Printf("No versions specified for %s in config files or environment", toolName)
+				cli.OsExiter(1)
+			}
+			logger.Printf("error reinstalling version: %v", err)
+			return err
+		}
+		return nil
+	}
+
+	parsedVersion := toolversions.ParseFromCliArg(version)
+	if parsedVersion.Type == "latest" {
+		err = versions.ReinstallVersion(conf, plugin, parsedVersion, keepDownload, os.Stdout, os.Stderr)
+	} else {
+		err = versions.ReinstallOneVersion(conf, plugin, version, keepDownload, os.Stdout, os.Stderr)
+	}
+	if err != nil {
+		logger.Printf("error reinstalling version: %v", err)
+	}
 	return err
 }
 
