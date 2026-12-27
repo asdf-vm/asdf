@@ -168,6 +168,10 @@ func InstallOneVersion(conf config.Config, plugin plugins.Plugin, versionStr str
 		return VersionAlreadyInstalledError{version: version, toolName: plugin.Name}
 	}
 
+	if conf.Verbose {
+		fmt.Fprintf(stdOut, "installing version %s of %s\n", toolversions.Format(version), plugin.Name)
+	}
+
 	downloadDir := installs.DownloadPath(conf, plugin, version)
 
 	installParentDir := filepath.Dir(installDir)

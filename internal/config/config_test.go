@@ -35,6 +35,22 @@ func TestLoadConfig(t *testing.T) {
 		assert.Equal(t, homeDir+"/some/other/dir", config.DataDir, "DataDir has the wrong value")
 		assert.True(t, strings.HasPrefix(config.ConfigFile, homeDir))
 	})
+
+	t.Run("With ASDF_VERBOSE enabled", func(t *testing.T) {
+		t.Setenv("ASDF_VERBOSE", "true")
+		config, err := LoadConfig()
+		assert.Nil(t, err, "Returned error when loading env for config")
+
+		assert.True(t, config.Verbose, "Verbose field has the wrong value")
+	})
+
+	t.Run("With ASDF_VERBOSE disabled", func(t *testing.T) {
+		t.Setenv("ASDF_VERBOSE", "")
+		config, err := LoadConfig()
+		assert.Nil(t, err, "Returned error when loading env for config")
+
+		assert.False(t, config.Verbose, "Verbose field has the wrong value")
+	})
 }
 
 func TestLoadSettings(t *testing.T) {

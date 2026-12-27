@@ -36,6 +36,7 @@ type Config struct {
 	ConfigFile                  string
 	DefaultToolVersionsFilename string
 	DataDir                     string
+	Verbose                     bool
 	Settings                    Settings
 	PluginIndexURL              string
 }
@@ -122,8 +123,21 @@ func LoadConfig() (Config, error) {
 	config.Home = homeDir
 	config.DataDir = normalizePath(homeDir, config.DataDir)
 	config.ConfigFile = normalizePath(homeDir, config.ConfigFile)
+	config.Verbose = getVerbose(os.Getenv("ASDF_VERBOSE"))
 
 	return *config, nil
+}
+
+// getVerbose interprets the ASDF_VERBOSE environment variable value as a
+// boolean. Any value other than the common truthy spellings disables verbose
+// output.
+func getVerbose(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
 }
 
 // Methods on the Config struct that allow it to load and cache values from the
