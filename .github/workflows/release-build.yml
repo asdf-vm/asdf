@@ -33,6 +33,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Build Go binaries
         uses: wangyoucao577/go-release-action@v1

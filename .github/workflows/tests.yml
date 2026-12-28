@@ -6,9 +6,16 @@ on:
       - master
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   detect-changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # paths-filter lists the files of a pull request through the API
+      pull-requests: read
     # Set job outputs to values from filter step
     outputs:
       documentation: ${{ steps.filter.outputs.documentation }}
@@ -17,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: dorny/paths-filter@v4
         id: filter
@@ -49,6 +57,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -73,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # fetch all commits to get git log info for Vuepress
           fetch-depth: 0
 
