@@ -133,6 +133,12 @@ func TestUpdateContentWithToolVersions(t *testing.T) {
 			output:       "foobar 4.5.6 # this is a test\n",
 		},
 		{
+			desc:         "drops CR from CRLF lines when writing back",
+			input:        "foobar 1.2.3 # pinned\r\nlua 5.2.3\r\n",
+			toolVersions: []ToolVersions{{Name: "foobar", Versions: []string{"4.5.6"}}},
+			output:       "foobar 4.5.6 # pinned\nlua 5.2.3\n",
+		},
+		{
 			desc:         "writes multiple versions for same tool",
 			input:        "foobar 1.2.3",
 			toolVersions: []ToolVersions{{Name: "foobar", Versions: []string{"4.5.6", "1.2.3"}}},
