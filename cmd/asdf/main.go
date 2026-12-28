@@ -4,9 +4,9 @@ package main
 import (
 	"fmt"
 	"runtime/debug"
-	"slices"
 
 	"github.com/asdf-vm/asdf/internal/cli"
+	"golang.org/x/mod/module"
 )
 
 // Do not touch this next line
@@ -14,27 +14,31 @@ var version = "0.20.3" // x-release-please-version
 
 // Placeholder for the real code
 func main() {
-	fullVersion := buildFullVersion(version)
-	cli.Execute(fullVersion)
+	info, _ := debug.ReadBuildInfo()
+	cli.Execute(buildFullVersion(version, info))
 }
 
-func buildFullVersion(version string) string {
-	var shortRef string
-
-	info, ok := debug.ReadBuildInfo()
-
-	if !ok {
-		panic("can't get build info")
+func buildFullVersion(version string, info *debug.BuildInfo) string {
+	var revision, suffix string
+	if info != nil {
+		for _, setting := range info.Settings {
+			switch setting.Key {
+			case "vcs.revision":
+				revision = setting.Value
+			case "vcs.modified":
+				if setting.Value == "true" {
+					suffix = " (modified)"
+				}
+			}
+		}
+		if revision == "" {
+			// Versioned go install builds may have a pseudo-version instead of VCS settings.
+			revision, _ = module.PseudoVersionRev(info.Main.Version)
+		}
 	}
-	idx := slices.IndexFunc(info.Settings, func(s debug.BuildSetting) bool {
-		return s.Key == "vcs.revision"
-	})
-
-	if idx < 0 {
-		shortRef = "unknown"
-	} else {
-		shortRef = info.Settings[idx].Value[0:7]
+	if revision == "" {
+		revision = "unknown"
 	}
 
-	return fmt.Sprintf("%s (revision %s)", version, shortRef)
+	return fmt.Sprintf("%s (revision %.7s)%s", version, revision, suffix)
 }
