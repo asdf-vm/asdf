@@ -31,12 +31,12 @@ jobs:
           #  goos: windows
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Build Go binaries
-        uses: wangyoucao577/go-release-action@v1
+        uses: wangyoucao577/go-release-action@v1.55
         with:
           pre_command: "export CGO_ENABLED=0"
           github_token: ${{ secrets.GITHUB_TOKEN }}
