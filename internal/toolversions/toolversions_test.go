@@ -362,6 +362,20 @@ func TestParseFromCliArg(t *testing.T) {
 		assert.Equal(t, version.Value, "1.2")
 	})
 
+	t.Run("when passed latest with a filter containing colons preserves the whole filter", func(t *testing.T) {
+		for _, tt := range []struct {
+			arg  string
+			want string
+		}{
+			{arg: "latest:foo:bar", want: "foo:bar"},
+			{arg: "latest:1.2:3:4", want: "1.2:3:4"},
+			{arg: "latest:1.2:", want: "1.2:"},
+			{arg: "latest:", want: ""},
+		} {
+			assert.Equal(t, Version{Type: "latest", Value: tt.want}, ParseFromCliArg(tt.arg))
+		}
+	})
+
 	t.Run("when passed version string returns struct with type of 'version' and version as value", func(t *testing.T) {
 		version := ParseFromCliArg("1.2.3")
 		assert.Equal(t, version.Type, "version")
