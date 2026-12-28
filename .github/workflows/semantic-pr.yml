@@ -1,11 +1,15 @@
 name: Lint
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
+
+permissions:
+  # read the pull request title
+  pull-requests: read
 
 jobs:
   semantic-pr:
