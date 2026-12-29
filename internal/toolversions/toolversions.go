@@ -142,7 +142,7 @@ func ParseFromCliArg(version string) Version {
 	if len(segments) > 0 && segments[0] == "latest" {
 		if len(segments) > 1 {
 			// Must be latest with filter
-			return Version{Type: "latest", Value: segments[1]}
+			return Version{Type: "latest", Value: strings.Join(segments[1:], ":")}
 		}
 		return Version{Type: "latest", Value: ""}
 	}
