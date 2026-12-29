@@ -250,6 +250,35 @@ teardown() {
   [ "$output" = "System" ]
 }
 
+@test "shim exec with custom exec-env using ASDF_INSTALL_PATH" {
+  run asdf install dummy 2.0.0
+  echo 'export FOO=$ASDF_INSTALL_PATH/foo' >"$ASDF_DIR/plugins/dummy/bin/exec-env"
+  mkdir "$ASDF_DIR/plugins/dummy/shims"
+  echo '#!/usr/bin/env bash
+  echo $FOO custom' >"$ASDF_DIR/plugins/dummy/shims/foo"
+  chmod +x "$ASDF_DIR/plugins/dummy/shims/foo"
+  run asdf reshim dummy 2.0.0
+
+  echo "dummy 2.0.0" >"$PROJECT_DIR/.tool-versions"
+  run "$ASDF_DIR/shims/foo"
+  [ "$output" = "$ASDF_DIR/installs/dummy/2.0.0/foo custom" ]
+}
+
+@test "shim exec should prepend the plugin paths on execution" {
+  run asdf install dummy 2.0.0
+
+  mkdir "$ASDF_DIR/plugins/dummy/shims"
+  echo '#!/usr/bin/env bash
+  which dummy' >"$ASDF_DIR/plugins/dummy/shims/foo"
+  chmod +x "$ASDF_DIR/plugins/dummy/shims/foo"
+  run asdf reshim dummy 2.0.0
+
+  echo "dummy 2.0.0" >"$PROJECT_DIR/.tool-versions"
+
+  run "$ASDF_DIR/shims/foo"
+  [ "$output" = "$ASDF_DIR/installs/dummy/2.0.0/bin/dummy" ]
+}
+
 # These tests are disabled because the custom shims templates feature is no
 # longer supported.
 #
@@ -268,19 +297,6 @@ teardown() {
 #  [ "$output" = "sourced custom" ]
 #}
 
-#@test "shim exec with custom exec-env using ASDF_INSTALL_PATH" {
-#  run asdf install dummy 2.0.0
-#  echo 'export FOO=$ASDF_INSTALL_PATH/foo' >"$ASDF_DIR/plugins/dummy/bin/exec-env"
-#  mkdir "$ASDF_DIR/plugins/dummy/shims"
-#  echo 'echo $FOO custom' >"$ASDF_DIR/plugins/dummy/shims/foo"
-#  chmod +x "$ASDF_DIR/plugins/dummy/shims/foo"
-#  run asdf reshim dummy 2.0.0
-
-#  echo "dummy 2.0.0" >"$PROJECT_DIR/.tool-versions"
-#  run "$ASDF_DIR/shims/foo"
-#  [ "$output" = "$ASDF_DIR/installs/dummy/2.0.0/foo custom" ]
-#}
-
 #@test "shim exec doesn't not use custom exec-env for system version" {
 #  run asdf install dummy 2.0.0
 #  echo "export FOO=sourced" >"$ASDF_DIR/plugins/dummy/bin/exec-env"
@@ -297,20 +313,6 @@ teardown() {
 
 #  run env "PATH=$PATH:$PROJECT_DIR/sys" "$ASDF_DIR/shims/foo"
 #  [ "$output" = "x System" ]
-#}
-
-#@test "shim exec should prepend the plugin paths on execution" {
-#  run asdf install dummy 2.0.0
-
-#  mkdir "$ASDF_DIR/plugins/dummy/shims"
-#  echo 'which dummy' >"$ASDF_DIR/plugins/dummy/shims/foo"
-#  chmod +x "$ASDF_DIR/plugins/dummy/shims/foo"
-#  run asdf reshim dummy 2.0.0
-
-#  echo "dummy 2.0.0" >"$PROJECT_DIR/.tool-versions"
-
-#  run "$ASDF_DIR/shims/foo"
-#  [ "$output" = "$ASDF_DIR/installs/dummy/2.0.0/bin/dummy" ]
 #}
 
 #@test "shim exec should be able to find other shims in path" {
