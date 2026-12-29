@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/asdf-vm/asdf/internal/config"
 	"github.com/asdf-vm/asdf/internal/installs"
@@ -769,4 +771,225 @@ func TestMarkComplete(t *testing.T) {
 		err := markComplete(conf, plugin, version)
 		assert.NotNil(t, err)
 	})
+}
+
+func TestReinstallOneVersion(t *testing.T) {
+	t.Setenv("ASDF_CONFIG_FILE", "testdata/asdfrc")
+
+	t.Run("reinstalls an already installed version", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+
+		err := InstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.NoError(t, err)
+
+		// Add a marker file inside the original installation to confirm replacement.
+		installDir := installs.InstallPath(conf, plugin, toolversions.Parse("1.0.0"))
+		staleFile := filepath.Join(installDir, "stale-marker")
+		err = os.WriteFile(staleFile, []byte("old"), 0o644)
+		assert.NoError(t, err)
+
+		err = ReinstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.NoError(t, err)
+
+		assertVersionInstalled(t, conf.DataDir, plugin.Name, "1.0.0")
+		_, statErr := os.Stat(staleFile)
+		assert.True(t, errors.Is(statErr, fs.ErrNotExist), "stale file from old install should be gone")
+	})
+
+	t.Run("restores previous installation when reinstall fails", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+
+		// Install a valid version first, then overwrite its install dir under version "other-dummy"
+		// which dummy_plugin intentionally fails to install.
+		err := InstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.NoError(t, err)
+
+		srcDir := installs.InstallPath(conf, plugin, toolversions.Parse("1.0.0"))
+		failingVersion := "other-dummy"
+		dstDir := installs.InstallPath(conf, plugin, toolversions.Parse(failingVersion))
+		assert.NoError(t, os.Rename(srcDir, dstDir))
+
+		sentinelFile := filepath.Join(dstDir, "sentinel")
+		assert.NoError(t, os.WriteFile(sentinelFile, []byte("keep"), 0o644))
+
+		err = ReinstallOneVersion(conf, plugin, failingVersion, false, &stdout, &stderr)
+		assert.Error(t, err)
+
+		data, readErr := os.ReadFile(sentinelFile)
+		assert.NoError(t, readErr, "existing installation should be restored on failure")
+		assert.Equal(t, "keep", string(data))
+	})
+
+	t.Run("installs cleanly when version is not yet installed", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+
+		err := ReinstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.NoError(t, err)
+		assertVersionInstalled(t, conf.DataDir, plugin.Name, "1.0.0")
+	})
+
+	t.Run("rejects system and path versions", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+
+		err := ReinstallOneVersion(conf, plugin, "system", false, &stdout, &stderr)
+		assert.IsType(t, UninstallableVersionError{}, err)
+
+		err = ReinstallOneVersion(conf, plugin, "path:/tmp/tool", false, &stdout, &stderr)
+		assert.IsType(t, UninstallableVersionError{}, err)
+	})
+
+	t.Run("does not expose backup in installed versions during reinstall", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+
+		err := InstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.NoError(t, err)
+
+		syncDir := t.TempDir()
+		startedFile := filepath.Join(syncDir, "started")
+		proceedFile := filepath.Join(syncDir, "proceed")
+		installScript := filepath.Join(plugin.Dir, "bin", "install")
+		origScript, err := os.ReadFile(installScript)
+		assert.NoError(t, err)
+
+		wrapped := fmt.Sprintf("#!/usr/bin/env bash\ntouch %q\nwhile [ ! -f %q ]; do sleep 0.01; done\n%s\n", startedFile, proceedFile, string(origScript))
+		assert.NoError(t, os.WriteFile(installScript, []byte(wrapped), 0o755))
+
+		done := make(chan error, 1)
+		go func() {
+			var out, errOut strings.Builder
+			done <- ReinstallOneVersion(conf, plugin, "1.0.0", false, &out, &errOut)
+		}()
+
+		assert.Eventually(t, func() bool {
+			_, statErr := os.Stat(startedFile)
+			return statErr == nil
+		}, 5*time.Second, 10*time.Millisecond, "install script should start")
+
+		installed, listErr := installs.Installed(conf, plugin)
+		assert.NoError(t, listErr)
+		assert.Empty(t, installed, "backup must not appear in installed versions during reinstall")
+
+		pluginEntries, readErr := os.ReadDir(filepath.Join(conf.DataDir, "installs", plugin.Name))
+		assert.NoError(t, readErr)
+		for _, entry := range pluginEntries {
+			assert.False(t, strings.HasPrefix(entry.Name(), ".reinstall-"), "backup dir should not live under installs/<plugin>")
+		}
+
+		backups, globErr := filepath.Glob(filepath.Join(conf.DataDir, "installs", ".reinstall-*"))
+		assert.NoError(t, globErr)
+		assert.Len(t, backups, 1, "backup dir should live under installs/")
+
+		assert.NoError(t, os.WriteFile(proceedFile, []byte("go"), 0o644))
+		assert.NoError(t, <-done)
+
+		installed, listErr = installs.Installed(conf, plugin)
+		assert.NoError(t, listErr)
+		assert.Equal(t, []string{"1.0.0"}, installed)
+
+		backups, globErr = filepath.Glob(filepath.Join(conf.DataDir, "installs", ".reinstall-*"))
+		assert.NoError(t, globErr)
+		assert.Empty(t, backups, "backup dir should be removed after reinstall")
+	})
+
+	t.Run("restores backup when interrupted by SIGINT", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+
+		err := InstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.NoError(t, err)
+
+		installDir := installs.InstallPath(conf, plugin, toolversions.Parse("1.0.0"))
+		sentinelFile := filepath.Join(installDir, "sentinel")
+		assert.NoError(t, os.WriteFile(sentinelFile, []byte("keep-on-interrupt"), 0o644))
+
+		syncDir := t.TempDir()
+		startedFile := filepath.Join(syncDir, "started")
+		proceedFile := filepath.Join(syncDir, "proceed")
+		installScript := filepath.Join(plugin.Dir, "bin", "install")
+		script := fmt.Sprintf("#!/usr/bin/env bash\ntouch %q\nwhile [ ! -f %q ]; do sleep 0.01; done\nexit 1\n", startedFile, proceedFile)
+		assert.NoError(t, os.WriteFile(installScript, []byte(script), 0o755))
+
+		exited := make(chan int, 1)
+		origExit := osExit
+		osExit = func(code int) {
+			exited <- code
+		}
+		t.Cleanup(func() { osExit = origExit })
+
+		done := make(chan error, 1)
+		go func() {
+			var out, errOut strings.Builder
+			done <- ReinstallOneVersion(conf, plugin, "1.0.0", false, &out, &errOut)
+		}()
+
+		assert.Eventually(t, func() bool {
+			_, statErr := os.Stat(startedFile)
+			return statErr == nil
+		}, 5*time.Second, 10*time.Millisecond, "install script should start")
+
+		assert.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGINT))
+
+		select {
+		case code := <-exited:
+			assert.Equal(t, 1, code)
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for interrupt exit handler")
+		}
+
+		assert.NoError(t, os.WriteFile(proceedFile, []byte("stop"), 0o644))
+		<-done
+
+		data, readErr := os.ReadFile(sentinelFile)
+		assert.NoError(t, readErr, "backup should be restored after SIGINT")
+		assert.Equal(t, "keep-on-interrupt", string(data))
+		assert.True(t, installs.IsInstalled(conf, plugin, toolversions.Parse("1.0.0")))
+
+		backups, globErr := filepath.Glob(filepath.Join(conf.DataDir, "installs", ".reinstall-*"))
+		assert.NoError(t, globErr)
+		assert.Empty(t, backups, "backup dir should not be stranded after SIGINT")
+	})
+}
+
+func TestReinstallAll(t *testing.T) {
+	t.Run("respects keepDownload flag", func(t *testing.T) {
+		t.Setenv("ASDF_CONFIG_FILE", filepath.Join(t.TempDir(), "asdfrc"))
+		conf, plugin := generateConfig(t)
+		stdout, stderr := buildOutputs()
+		currentDir := t.TempDir()
+		version := "1.0.0"
+
+		writeVersionFile(t, currentDir, fmt.Sprintf("%s %s\n", plugin.Name, version))
+		assert.NoError(t, InstallOneVersion(conf, plugin, version, false, &stdout, &stderr))
+
+		downloadDir := installs.DownloadPath(conf, plugin, toolversions.Parse(version))
+
+		errs := ReinstallAll(conf, currentDir, true, &stdout, &stderr)
+		assert.Empty(t, errs)
+		_, statErr := os.Stat(downloadDir)
+		assert.NoError(t, statErr, "download dir should be kept when keepDownload is true")
+
+		errs = ReinstallAll(conf, currentDir, false, &stdout, &stderr)
+		assert.Empty(t, errs)
+		_, statErr = os.Stat(downloadDir)
+		assert.True(t, errors.Is(statErr, fs.ErrNotExist), "download dir should be removed when keepDownload is false")
+	})
+}
+
+func TestReinstallVersion(t *testing.T) {
+	t.Setenv("ASDF_CONFIG_FILE", "testdata/asdfrc")
+
+	conf, plugin := generateConfig(t)
+	stdout, stderr := buildOutputs()
+
+	err := InstallOneVersion(conf, plugin, "2.0.0", false, &stdout, &stderr)
+	assert.NoError(t, err)
+
+	err = ReinstallVersion(conf, plugin, toolversions.Version{Type: "latest", Value: ""}, false, &stdout, &stderr)
+	assert.NoError(t, err)
+	assertVersionInstalled(t, conf.DataDir, plugin.Name, "2.0.0")
 }
