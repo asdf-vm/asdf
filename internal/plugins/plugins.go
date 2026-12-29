@@ -391,7 +391,7 @@ func Add(config config.Config, pluginName, pluginURL, ref string) error {
 			lastCheckDuration = checkDuration.Every
 		}
 
-		index := pluginindex.Build(config.DataDir, config.PluginIndexURL, false, lastCheckDuration)
+		index := pluginindex.Build(config.DataDir, config.PluginIndexURL, checkDuration.Never, lastCheckDuration)
 		var err error
 		pluginURL, err = index.GetPluginSourceURL(pluginName)
 		if err != nil {
