@@ -67,6 +67,8 @@ complete -f -c asdf -n '__fish_asdf_using_subcommand plugin add; and __fish_asdf
 # plugin list completion
 complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_number 2' -a list -d "List installed plugins"
 complete -f -c asdf -n '__fish_asdf_using_subcommand plugin list; and __fish_asdf_arg_number 3' -a all -d "List all available plugins"
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin list; and not __fish_seen_subcommand_from all' -l urls -d "Show plugin URLs"
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin list; and not __fish_seen_subcommand_from all' -l refs -d "Show plugin Git refs"
 
 # plugin remove completion
 # show `remove` as an option for `plugin`
