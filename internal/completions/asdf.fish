@@ -20,6 +20,11 @@ function __fish_asdf_using_command -a current_command
     return 1
 end
 
+function __fish_asdf_using_subcommand -a current_command current_subcommand
+    set -l cmd (commandline -opc)
+    test "$cmd[2]" = "$current_command"; and test "$cmd[3]" = "$current_subcommand"
+end
+
 function __fish_asdf_arg_number -a number
     set -l cmd (commandline -opc)
     test (count $cmd) -eq $number
@@ -55,26 +60,28 @@ complete -f -c asdf -n __fish_asdf_needs_command -a plugin -d "Plugin management
 # suggest `add` after `plugin`
 complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_number 2' -a add -d "Add git repo as plugin"
 # show available plugins after `plugin add`
-complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_at 2 = "add"; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list_all | grep -v \'*\' | awk \'{ print $1 }\')'
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin add; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list_all | grep -v \'*\' | awk \'{ print $1 }\')'
 # show repository urls for selected plugin
-complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_at 2 = "add"; and __fish_asdf_arg_number 4' -a '(__fish_asdf_plugin_list_all | grep (__fish_asdf_arg_at 3) | awk \'{ print $2 }\')'
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin add; and __fish_asdf_arg_number 4' -a '(__fish_asdf_plugin_list_all | awk -v plugin=(__fish_asdf_arg_at 4) \'$1 == plugin { print $2 }\')'
 
 # plugin list completion
 complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_number 2' -a list -d "List installed plugins"
-complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_at 2 = "list"; and __fish_asdf_arg_number 3' -a all -d "List all available plugins"
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin list; and __fish_asdf_arg_number 3' -a all -d "List all available plugins"
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin list; and not __fish_seen_subcommand_from all' -l urls -d "Show plugin URLs"
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin list; and not __fish_seen_subcommand_from all' -l refs -d "Show plugin Git refs"
 
 # plugin remove completion
 # show `remove` as an option for `plugin`
 complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_number 2' -a remove -d "Remove plugin and package versions"
 # Show list of plugins after `remove`
-complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_at 2 = "remove"; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list)'
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin remove; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list)'
 
 # plugin update completion
 complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_number 2' -a update -d "Update plugin"
 # suggest the plugin list
-complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_at 2 = "update"; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list)'
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin update; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list)'
 # suggest '--all'
-complete -f -c asdf -n '__fish_asdf_using_command plugin; and __fish_asdf_arg_at 2 = "update"; and __fish_asdf_arg_number 3' -a --all
+complete -f -c asdf -n '__fish_asdf_using_subcommand plugin update; and __fish_asdf_arg_number 3' -a --all
 
 # install completion
 complete -f -c asdf -n __fish_asdf_needs_command -a install -d "Install a specific version of a package"
@@ -110,7 +117,7 @@ complete -f -c asdf -n '__fish_asdf_using_command list; and __fish_asdf_arg_numb
 
 # list-all completion
 complete -f -c asdf -n '__fish_asdf_using_command list; and __fish_asdf_arg_number 2' -a all -d "List all versions of a package"
-complete -f -c asdf -n '__fish_asdf_using_command list; and __fish_asdf_arg_at 2 = "all"; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list)'
+complete -f -c asdf -n '__fish_asdf_using_subcommand list all; and __fish_asdf_arg_number 3' -a '(__fish_asdf_plugin_list)'
 
 # reshim completion
 complete -f -c asdf -n __fish_asdf_needs_command -a reshim -d "Recreate shims for version of a package"
