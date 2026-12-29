@@ -143,7 +143,16 @@ asdf current
 asdf current <name>
 # asdf current erlang
 # erlang          17.3          /Users/kim/.tool-versions
+
+asdf current --version-only <name>
+# asdf current --version-only erlang
+# 17.3
 ```
+
+With the `--version-only` flag `asdf current` prints only the version to stdout,
+so it can be used in scripts. If multiple versions are set they are printed on
+one line, separated by spaces. Errors are printed to stderr, and the exit code is
+non-zero if no version is set or the version is not installed.
 
 ## Uninstall Version
 
