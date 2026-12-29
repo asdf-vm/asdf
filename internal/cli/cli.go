@@ -786,17 +786,16 @@ func pluginRemoveCommand(_ *cli.Command, logger *log.Logger, pluginName string) 
 	if err != nil {
 		// Needed to match output of old version
 		logger.Printf("%s", err)
-		return err
 	}
 
-	err2 := shims.RegenerateForPlugin(conf, plugins.New(conf, pluginName), os.Stdout, os.Stderr)
+	err2 := shims.Regenerate(conf, os.Stdout, os.Stderr)
 	if err2 != nil {
 		logger.Printf("%s", err2)
 		cli.OsExiter(1)
 		return err2
 	}
 
-	return nil
+	return err
 }
 
 func pluginListCommand(cCtx *cli.Command, logger *log.Logger) error {
@@ -1398,12 +1397,8 @@ func reshimCommand(logger *log.Logger, tool, version string) (err error) {
 			return err
 		}
 	}
-	if tool == "" {
-		return shims.RegenerateAll(conf, os.Stdout, os.Stderr)
-	}
-
-	if version == "" {
-		return shims.RegenerateForPlugin(conf, plugin, os.Stdout, os.Stderr)
+	if tool == "" || version == "" {
+		return shims.Regenerate(conf, os.Stdout, os.Stderr)
 	}
 
 	// If provided a specific version it could be something special like a path
@@ -1494,7 +1489,7 @@ func uninstallCommand(logger *log.Logger, tool, version string) error {
 		return err
 	}
 
-	err = shims.RegenerateForPlugin(conf, plugin, os.Stdout, os.Stderr)
+	err = shims.Regenerate(conf, os.Stdout, os.Stderr)
 	if err != nil {
 		logger.Printf("%s", err)
 		cli.OsExiter(1)
