@@ -62,7 +62,12 @@ _asdf() {
   list)
     if [[ " $plugins " == *" $prev "* ]]; then
       local versions
-      versions=$(asdf list all "$prev" 2>/dev/null)
+      if [[ "$cmd2" == all ]]; then
+        versions=$(asdf list all "$prev" 2>/dev/null)
+      else
+        # Installed versions have two leading columns, including the selection marker.
+        versions=$(asdf list "$prev" 2>/dev/null | awk '/^ [ *]/ {print substr($0, 3)}')
+      fi
       compopt -o nosort
       # shellcheck disable=SC2207
       COMPREPLY=($(compgen -W "$versions" -- "$cur"))

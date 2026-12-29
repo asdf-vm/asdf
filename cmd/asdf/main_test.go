@@ -48,6 +48,10 @@ func TestBatsTests(t *testing.T) {
 		runBatsFile(t, dir, "list_command.bats")
 	})
 
+	t.Run("bash_completion", func(t *testing.T) {
+		runBatsFile(t, dir, "bash_completion.bats")
+	})
+
 	t.Run("plugin_add_command", func(t *testing.T) {
 		runBatsFile(t, dir, "plugin_add_command.bats")
 	})
