@@ -153,9 +153,9 @@ func pluginExtensionCommands(plugins []plugins.Plugin) (string, error) {
 			for _, command := range commands {
 				if command == "" {
 					// must be default command
-					output.WriteString(fmt.Sprintf("  asdf %s\n", plugin.Name))
+					output.WriteString(fmt.Sprintf("  asdf cmd %s\n", plugin.Name))
 				} else {
-					output.WriteString(fmt.Sprintf("  asdf %s %s\n", plugin.Name, command))
+					output.WriteString(fmt.Sprintf("  asdf cmd %s %s\n", plugin.Name, command))
 				}
 			}
 		}

@@ -739,45 +739,39 @@ No parameters provided.
 
 ## Extension Commands for asdf CLI <Badge type="danger" text="advanced" vertical="middle" />
 
-It's possible for plugins to define new asdf commands by providing
-`lib/commands/command*.bash` scripts or executables that will be callable using
-the asdf command line interface by using the plugin name as a subcommand.
+Plugins can define commands under `lib/commands/`. Users run them with
+`asdf cmd <plugin> [<command>] [<args>...]`. Name the default executable
+`command` and named executables `command-<name>`.
 
 For example, suppose a `foo` plugin has:
 
 ```shell
 foo/
   lib/commands/
-    command.bash
-    command-bat.bash
-    command-bat-man.bash
-    command-help.bash
+    command
+    command-bat
+    command-bat-man
+    command-help
 ```
 
-Users can now execute:
+The first argument after the plugin name selects an executable. If it does
+not match a name, asdf passes all arguments after the plugin name to the
+default executable.
 
 ```shell
-$ asdf foo         # same as running `$ASDF_DATA_DIR/plugins/foo/lib/commands/command.bash`
-$ asdf foo bar     # same as running `$ASDF_DATA_DIR/plugins/foo/lib/commands/command.bash bar`
-$ asdf foo help    # same as running `$ASDF_DATA_DIR/plugins/foo/lib/commands/command-help.bash`
-$ asdf foo bat man # same as running `$ASDF_DATA_DIR/plugins/foo/lib/commands/command-bat-man.bash`
-$ asdf foo bat baz # same as running `$ASDF_DATA_DIR/plugins/foo/lib/commands/command-bat.bash baz`
+asdf cmd foo         # runs command
+asdf cmd foo bar     # runs command with argument bar
+asdf cmd foo help    # runs command-help
+asdf cmd foo bat man # runs command-bat with argument man
+asdf cmd foo bat-man # runs command-bat-man
 ```
 
 Plugin authors can use this feature to provide utilities related to their tools,
 or even create plugins that are just new command extensions of asdf itself.
 
-If the executable bit is set, the script is executed, replacing the asdf
-execution.
-
-If the executable bit is not set, asdf will source the scripts as Bash scripts.
-
-`$ASDF_CMD_FILE` resolves to the full path of the file being sourced.
-
-[`haxe`](https://github.com/asdf-community/asdf-haxe) is a great example of a
-plugin which uses this feature. It provides the `asdf haxe neko-dylibs-link` to
-fix an issue where Haxe executables expect to find dynamic libraries relative to
-the executable directory.
+Set the executable bit on each command, for example with
+`chmod +x lib/commands/command-help`. If the executable is a script, start it
+with a shebang that selects its interpreter.
 
 Be sure to list your asdf Extension Commands in your plugins README.
 

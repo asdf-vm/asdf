@@ -26,9 +26,9 @@ teardown() {
   run asdf help
   [ "$status" -eq 0 ]
   echo "$output" | grep "PLUGIN dummy" # should present plugin section
-  listed_cmds=$(echo "$output" | grep -c "asdf dummy")
+  listed_cmds=$(echo "$output" | grep -c "asdf cmd dummy")
   [ "$listed_cmds" -eq 3 ]
-  echo "$output" | grep "asdf dummy foo-bar"
+  echo "$output" | grep "asdf cmd dummy foo-bar"
 }
 
 @test "asdf help shows extension commands for plugin with hyphens in the name" {
@@ -46,10 +46,10 @@ teardown() {
   run asdf help
   [ "$status" -eq 0 ]
   [[ "$output" == *"PLUGIN $plugin_name"* ]]
-  listed_cmds=$(grep -c "asdf $plugin_name" <<<"${output}")
+  listed_cmds=$(grep -c "asdf cmd $plugin_name" <<<"${output}")
   [[ $listed_cmds -eq 3 ]]
-  [[ "$output" == *"asdf $plugin_name foo"* ]]
-  [[ "$output" == *"asdf $plugin_name foo-bar"* ]]
+  [[ "$output" == *"asdf cmd $plugin_name foo"* ]]
+  [[ "$output" == *"asdf cmd $plugin_name foo-bar"* ]]
 }
 
 @test "asdf can execute plugin bin commands" {
