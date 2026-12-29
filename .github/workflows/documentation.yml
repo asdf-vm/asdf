@@ -10,6 +10,10 @@ on:
   # trigger deployment manually
   workflow_dispatch:
 
+permissions:
+  # push the built site to the gh-pages branch
+  contents: write
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -18,18 +22,19 @@ jobs:
         working-directory: docs/
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           # fetch all commits to get last updated time or other git log info
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "20"
 
       - name: Cache dependencies
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         id: npm-cache
         with:
           path: |
@@ -49,7 +54,7 @@ jobs:
         run: cp CNAME .vitepress/dist
 
       - name: Deploy to GitHub Pages
-        uses: crazy-max/ghaction-github-pages@v5
+        uses: crazy-max/ghaction-github-pages@v5.1.0
         with:
           # deploy to gh-pages branch
           target_branch: gh-pages
