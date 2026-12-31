@@ -58,6 +58,11 @@ func (r Repo) Clone(pluginURL, ref string) error {
 	_, stderr, err := exec(cmdStr)
 	if err == nil && pinned {
 		_, stderr, err = exec([]string{"git", "-C", r.Directory, "checkout", "--detach", ref})
+		if err != nil {
+			// Like a failed git clone, don't leave a directory behind that looks
+			// like an installed plugin.
+			os.RemoveAll(r.Directory)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("unable to clone plugin: %s", stdErrToErrMsg(stderr))

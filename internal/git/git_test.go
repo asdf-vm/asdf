@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/asdf-vm/asdf/internal/repotest"
@@ -49,8 +50,10 @@ func TestRepoClone(t *testing.T) {
 			return
 		}
 
+		// Git ignores --depth for a plain local path, but not for a file:// URL.
+		url := "file:///" + strings.TrimPrefix(filepath.ToSlash(repoDir), "/")
 		repo := NewRepo(t.TempDir())
-		if !assert.NoError(t, repo.Clone(repoDir, previous.String())) {
+		if !assert.NoError(t, repo.Clone(url, previous.String())) {
 			return
 		}
 		head, err := repo.Head()
@@ -60,9 +63,10 @@ func TestRepoClone(t *testing.T) {
 	})
 
 	t.Run("fails when the requested commit does not exist", func(t *testing.T) {
-		repo := NewRepo(t.TempDir())
+		repo := NewRepo(filepath.Join(t.TempDir(), "plugin"))
 		err := repo.Clone(generateRepo(t), "0123456789abcdef0123456789abcdef01234567")
 		assert.ErrorContains(t, err, "unable to clone plugin")
+		assert.NoDirExists(t, repo.Directory)
 	})
 
 	t.Run("when repo name and URL are valid but ref is invalid prints an error", func(t *testing.T) {
