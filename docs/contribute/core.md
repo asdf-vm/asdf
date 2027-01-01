@@ -47,10 +47,10 @@ It is best to format, lint and test your code locally before you commit or push 
 ./scripts/lint.bash --fix
 
 # Test: all tests
-./scripts/test.bash
+go test -v ./cmd/asdf/main_test.go
 
 # Test: for specific command
-bats test/list_commands.bash
+go test -v ./cmd/asdf/main_test.go -run '^TestBatsTests$/^list_command$'
 ```
 
 ::: tip
@@ -97,14 +97,14 @@ It is possible to configure IDEs to use this file. For example, when using VSCod
 Execute tests locally with:
 
 ```shell
-./scripts/test.bash
+go test -v ./cmd/asdf/main_test.go
 ```
 
 Before writing tests **please read**:
 
 - existing tests in `test/`
 - [bats-core documentation](https://bats-core.readthedocs.io/en/stable/index.html)
-- existing Bats settings used in `scripts/test.bash`
+- existing Bats settings used in `cmd/asdf/main_test.go`
 
 ### Bats Tips
 
