@@ -20,6 +20,18 @@ asdf plugin add <name>
 # asdf plugin add erlang
 ```
 
+or from a local directory that is not a Git repository:
+
+```shell
+asdf plugin add <name> <local-path>
+# asdf plugin add my-plugin ./path/to/my-plugin
+```
+
+The directory is copied into the asdf data directory, so the plugin works
+without publishing a repository. Local plugins are snapshots: remove and add
+the plugin again to pick up changes, and `asdf plugin update` only applies to
+Git plugins.
+
 ::: tip Recommendation
 
 Prefer the longer `git-url` method as it is independent of the short-name repo.

@@ -67,6 +67,28 @@ func TestList(t *testing.T) {
 		assert.NotZero(t, plugin.Ref)
 		assert.NotZero(t, plugin.URL)
 	})
+
+	t.Run("lists local non-git plugin directories without url or ref", func(t *testing.T) {
+		localDataDir := t.TempDir()
+		localConf := config.Config{DataDir: localDataDir}
+
+		localDir, err := repotest.GeneratePlugin("dummy_plugin", localDataDir, "local-fixture")
+		assert.Nil(t, err)
+		assert.Nil(t, os.RemoveAll(filepath.Join(localDir, ".git")))
+
+		err = Add(localConf, testPluginName, localDir, "")
+		assert.Nil(t, err)
+
+		plugins, err := List(localConf, true, true)
+		assert.Nil(t, err)
+		assert.Len(t, plugins, 1)
+
+		plugin := plugins[0]
+		assert.Equal(t, testPluginName, plugin.Name)
+		assert.NotZero(t, plugin.Dir)
+		assert.Zero(t, plugin.URL)
+		assert.Zero(t, plugin.Ref)
+	})
 }
 
 func TestNew(t *testing.T) {
@@ -169,6 +191,39 @@ func TestAdd(t *testing.T) {
 		downloadDir := data.DownloadDirectory(testDataDir, testPluginName)
 		_, err = os.Stat(downloadDir)
 		assert.Nil(t, err)
+	})
+
+	t.Run("when plugin URL is a local non-git directory copies the plugin", func(t *testing.T) {
+		testDataDir := t.TempDir()
+		conf := config.Config{DataDir: testDataDir}
+
+		localDir, err := repotest.GeneratePlugin("dummy_plugin", testDataDir, "local-fixture")
+		assert.Nil(t, err)
+		assert.Nil(t, os.RemoveAll(filepath.Join(localDir, ".git")))
+
+		err = Add(conf, testPluginName, localDir, "")
+		assert.Nil(t, err, "Expected to be able to add plugin from a local directory")
+
+		pluginDir := data.PluginDirectory(testDataDir, testPluginName)
+
+		_, err = os.Stat(filepath.Join(pluginDir, ".git"))
+		assert.True(t, os.IsNotExist(err), "Expected local plugin copy to have no .git metadata")
+
+		entries, err := os.ReadDir(filepath.Join(pluginDir, "bin"))
+		assert.Nil(t, err)
+		assert.Equal(t, 12, len(entries))
+	})
+
+	t.Run("when a git ref is supplied with a local directory returns an error", func(t *testing.T) {
+		testDataDir := t.TempDir()
+		conf := config.Config{DataDir: testDataDir}
+
+		localDir, err := repotest.GeneratePlugin("dummy_plugin", testDataDir, "local-fixture")
+		assert.Nil(t, err)
+		assert.Nil(t, os.RemoveAll(filepath.Join(localDir, ".git")))
+
+		err = Add(conf, testPluginName, localDir, "master")
+		assert.ErrorContains(t, err, "cannot use a git ref with local plugin directory")
 	})
 }
 

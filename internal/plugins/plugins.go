@@ -17,6 +17,7 @@ import (
 	"github.com/asdf-vm/asdf/internal/git"
 	"github.com/asdf-vm/asdf/internal/hook"
 	"github.com/asdf-vm/asdf/internal/pluginindex"
+	cp "github.com/otiai10/copy"
 )
 
 // NewPluginAlreadyExists generates a new PluginAlreadyExists error instance for
@@ -313,28 +314,30 @@ func List(config config.Config, urls, refs bool) (plugins []Plugin, err error) {
 
 	for _, file := range files {
 		if file.IsDir() {
+			location := filepath.Join(pluginsDir, file.Name())
 			if refs || urls {
 				var url string
 				var refString string
-				location := filepath.Join(pluginsDir, file.Name())
-				repo := git.NewRepo(location)
 
-				// TODO: Improve these error messages
-				if err != nil {
-					return plugins, err
-				}
+				// Local plugins installed from a directory without Git metadata have
+				// no URL or ref to report. Only query Git for repositories so listing
+				// them does not fail.
+				if hasGitMetadata(location) {
+					repo := git.NewRepo(location)
 
-				if refs {
-					refString, err = repo.Head()
-					if err != nil {
-						return plugins, err
+					// TODO: Improve these error messages
+					if refs {
+						refString, err = repo.Head()
+						if err != nil {
+							return plugins, err
+						}
 					}
-				}
 
-				if urls {
-					url, err = repo.RemoteURL()
-					if err != nil {
-						return plugins, err
+					if urls {
+						url, err = repo.RemoteURL()
+						if err != nil {
+							return plugins, err
+						}
 					}
 				}
 
@@ -347,7 +350,7 @@ func List(config config.Config, urls, refs bool) (plugins []Plugin, err error) {
 			} else {
 				plugins = append(plugins, Plugin{
 					Name: file.Name(),
-					Dir:  filepath.Join(pluginsDir, file.Name()),
+					Dir:  location,
 				})
 			}
 		}
@@ -356,8 +359,8 @@ func List(config config.Config, urls, refs bool) (plugins []Plugin, err error) {
 	return plugins, nil
 }
 
-// Add takes plugin name and Git URL and installs the plugin if it isn't
-// already installed
+// Add takes plugin name and Git URL or local directory and installs the plugin
+// if it isn't already installed
 func Add(config config.Config, pluginName, pluginURL, ref string) error {
 	err := validatePluginName(pluginName)
 	if err != nil {
@@ -405,7 +408,7 @@ func Add(config config.Config, pluginName, pluginURL, ref string) error {
 	hook.Run(config, "pre_asdf_plugin_add", []string{plugin.Name})
 	hook.Run(config, fmt.Sprintf("pre_asdf_plugin_add_%s", plugin.Name), []string{})
 
-	err = git.NewRepo(plugin.Dir).Clone(plugin.URL, ref)
+	err = installPlugin(plugin, plugin.URL, ref)
 	if err != nil {
 		return err
 	}
@@ -423,6 +426,52 @@ func Add(config config.Config, pluginName, pluginURL, ref string) error {
 	hook.Run(config, fmt.Sprintf("post_asdf_plugin_add_%s", plugin.Name), []string{})
 
 	return nil
+}
+
+// installPlugin installs a plugin's files into plugin.Dir. A local directory
+// without Git metadata is copied as-is; everything else is cloned with Git so
+// refs and updates keep working.
+func installPlugin(plugin Plugin, pluginURL, ref string) error {
+	if dir, ok := localPluginDirectory(pluginURL); ok {
+		if ref != "" {
+			return fmt.Errorf("cannot use a git ref with local plugin directory %s", pluginURL)
+		}
+
+		if err := cp.Copy(dir, plugin.Dir); err != nil {
+			return fmt.Errorf("unable to copy plugin: %s", err)
+		}
+
+		return nil
+	}
+
+	return git.NewRepo(plugin.Dir).Clone(pluginURL, ref)
+}
+
+// localPluginDirectory reports whether pluginURL is an existing local directory
+// without Git metadata. Directories containing a .git entry are treated as Git
+// repositories and cloned like any other plugin URL.
+func localPluginDirectory(pluginURL string) (string, bool) {
+	info, err := os.Stat(pluginURL)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+
+	if hasGitMetadata(pluginURL) {
+		return "", false
+	}
+
+	dir, err := filepath.Abs(pluginURL)
+	if err != nil {
+		return "", false
+	}
+
+	return dir, true
+}
+
+// hasGitMetadata reports whether dir contains a .git entry.
+func hasGitMetadata(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
 }
 
 // Remove uninstalls a plugin by removing it from the file system if installed
