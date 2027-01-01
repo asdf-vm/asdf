@@ -7,8 +7,8 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "prettier": "^3.10.1",
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
     "vitepress": "^1.6.4"
   }
 }
