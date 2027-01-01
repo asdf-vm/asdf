@@ -40,7 +40,7 @@ asdf can be installed in several different ways:
 
 <!-- x-release-please-start-version -->
 1. [Install Go](https://go.dev/doc/install)
-2. Run `go install github.com/asdf-vm/asdf/cmd/asdf@v0.20.3`
+2. Run `go install github.com/asdf-vm/asdf/cmd/asdf@v0.20.4`
 <!-- x-release-please-end -->
 3. Make sure the directory where Go installed `asdf` is on your shell's `$PATH`. Go uses `GOBIN` when set, or the `bin` directory under the first entry in `GOPATH` (usually `$HOME/go/bin`). Run `go env GOBIN GOPATH` to check these settings.
 4. Run `type -a asdf` to verify that your shell finds the newly installed binary first.
@@ -56,7 +56,7 @@ asdf can be installed in several different ways:
 <!-- x-release-please-start-version -->
 1. Clone the asdf repository:
   ```shell
-  git clone https://github.com/asdf-vm/asdf.git --branch v0.20.3
+  git clone https://github.com/asdf-vm/asdf.git --branch v0.20.4
   ```
 <!-- x-release-please-end -->
 2. Run `make`
