@@ -93,19 +93,19 @@ func FindExecutable(conf config.Config, shimName, currentDirectory string) (path
 			}
 
 			if found {
-				tempVersions := toolversions.Intersect(versions.Versions, shimToolVersion.Versions)
-
-				if slices.Contains(versions.Versions, "system") {
-					tempVersions = append(tempVersions, "system")
-				}
-
-				parsedVersions := toolversions.ParseSlice(versions.Versions)
-				for _, parsedVersion := range parsedVersions {
+				// Keep the configured fallback order. System and path versions
+				// can provide the executable without being listed in the shim.
+				var tempVersions []string
+				for _, candidate := range versions.Versions {
+					parsedVersion := toolversions.Parse(candidate)
 					// Relative paths resolve against the current directory, which
 					// would let a project run its own executables in place of the
 					// tool's, so only absolute paths are accepted.
-					if parsedVersion.Type == "path" && filepath.IsAbs(parsedVersion.Value) {
-						tempVersions = append(tempVersions, toolversions.Format(parsedVersion))
+					if parsedVersion.Type == "path" && !filepath.IsAbs(parsedVersion.Value) {
+						continue
+					}
+					if parsedVersion.Type == "system" || parsedVersion.Type == "path" || slices.Contains(shimToolVersion.Versions, candidate) {
+						tempVersions = append(tempVersions, candidate)
 					}
 				}
 
@@ -129,16 +129,7 @@ func FindExecutable(conf config.Config, shimName, currentDirectory string) (path
 					return executablePath, plugin, version, true, nil
 				}
 
-				break
-			}
-
-			if parsedVersion.Type == "path" {
-				executablePath, err := GetExecutablePath(conf, plugin, shimName, parsedVersion)
-				if err == nil {
-					return executablePath, plugin, version, true, nil
-				}
-
-				break
+				continue
 			}
 
 			executablePath, err := GetExecutablePath(conf, plugin, shimName, parsedVersion)
