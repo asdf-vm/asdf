@@ -53,7 +53,8 @@ teardown() {
   touch "$PROJECT_DIR/sys/dummy"
   chmod +x "$PROJECT_DIR/sys/dummy"
 
-  run env "PATH=$PATH:$PROJECT_DIR/sys" asdf which "dummy"
+  # Include both a trailing-slash entry and the regular shims path from setup.
+  run env "PATH=$ASDF_DIR/shims/:$PATH:$PROJECT_DIR/sys" asdf which "dummy"
   [ "$status" -eq 0 ]
   [ "$output" = "$PROJECT_DIR/sys/dummy" ]
 }
