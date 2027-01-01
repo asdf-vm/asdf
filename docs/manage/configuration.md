@@ -205,6 +205,14 @@ Number of cores to use when compiling the source code. If set, this value takes 
 - If Unset: the asdf config `concurrency` value is used.
 - Usage: `export ASDF_CONCURRENCY=32`
 
+### `ASDF_VERBOSE`
+
+Enables verbose output for commands that install tools, such as printing a
+line identifying the plugin and version being installed.
+
+- If Unset: verbose output is disabled.
+- Usage: `export ASDF_VERBOSE=1`
+
 ## Full Configuration Example
 
 Following a simple asdf setup with:

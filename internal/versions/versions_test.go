@@ -292,6 +292,15 @@ func TestInstallOneVersion(t *testing.T) {
 		assert.Equal(t, want, stdout.String())
 	})
 
+	t.Run("prints installing message when verbose is enabled", func(t *testing.T) {
+		conf, plugin := generateConfig(t)
+		conf.Verbose = true
+		stdout, stderr := buildOutputs()
+		err := InstallOneVersion(conf, plugin, "1.0.0", false, &stdout, &stderr)
+		assert.Nil(t, err)
+		assert.Contains(t, stdout.String(), "installing version 1.0.0 of "+testPluginName+"\n")
+	})
+
 	t.Run("installs successfully when plugin exists but version does not", func(t *testing.T) {
 		conf, plugin := generateConfig(t)
 		stdout, stderr := buildOutputs()

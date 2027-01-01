@@ -171,11 +171,16 @@ func Execute(version string) {
 						Name:  "keep-download",
 						Usage: "Whether or not to keep download directory after successful install",
 					},
+					&cli.BoolFlag{
+						Name:  "verbose",
+						Usage: "Print additional output while installing",
+					},
 				},
 				Action: func(_ context.Context, cmd *cli.Command) error {
 					args := cmd.Args()
 					keepDownload := cmd.Bool("keep-download")
-					return installCommand(logger, args.Get(0), args.Get(1), keepDownload)
+					verbose := cmd.Bool("verbose")
+					return installCommand(logger, args.Get(0), args.Get(1), keepDownload, verbose)
 				},
 			},
 			{
@@ -1096,11 +1101,15 @@ func formatUpdateResult(logger *log.Logger, pluginName, updatedToRef string, err
 	logger.Printf("updated %s to ref %s\n", pluginName, updatedToRef)
 }
 
-func installCommand(logger *log.Logger, toolName, version string, keepDownload bool) error {
+func installCommand(logger *log.Logger, toolName, version string, keepDownload bool, verbose bool) error {
 	conf, err := config.LoadConfig()
 	if err != nil {
 		logger.Printf("error loading config: %s", err)
 		return err
+	}
+
+	if verbose {
+		conf.Verbose = true
 	}
 
 	dir, err := os.Getwd()
