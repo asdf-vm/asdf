@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.4](https://github.com/asdf-vm/asdf/compare/v0.20.3...v0.20.4) (2027-01-01)
+
+
+### Bug Fixes
+
+* add a trailing newline on where command output. ([#2368](https://github.com/asdf-vm/asdf/issues/2368)) ([d47c5f9](https://github.com/asdf-vm/asdf/commit/d47c5f9938c30d4b6a0cb162455949ef31f9f3d3))
+* clean up plugins after failed plugin tests ([#2313](https://github.com/asdf-vm/asdf/issues/2313)) ([b067cb8](https://github.com/asdf-vm/asdf/commit/b067cb84095395a0a8b087e5a6cbcb1d48d0613b))
+
 ## [0.20.3](https://github.com/asdf-vm/asdf/compare/v0.20.2...v0.20.3) (2026-12-24)
 
 

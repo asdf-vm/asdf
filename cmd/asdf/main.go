@@ -10,7 +10,7 @@ import (
 )
 
 // Do not touch this next line
-var version = "0.20.3" // x-release-please-version
+var version = "0.20.4" // x-release-please-version
 
 // Placeholder for the real code
 func main() {
