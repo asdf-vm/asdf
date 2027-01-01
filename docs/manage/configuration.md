@@ -63,7 +63,9 @@ concurrency = auto
 
 ### `legacy_version_file`
 
-Plugins **with support** can read the versions files used by other version managers, for example, `.ruby-version` in the case of Ruby's `rbenv`.
+With `legacy_version_file = yes`, asdf checks `.tool-versions` first in each directory. If the file is missing or has no entry for the tool, asdf checks any legacy version files supported by the plugin before looking in the parent directory.
+
+For example, a project's `.ruby-version` takes precedence over `~/.tool-versions`, but a Ruby entry in the project's own `.tool-versions` takes precedence over `.ruby-version`.
 
 | Options                                                    | Description                                                                |
 | :--------------------------------------------------------- | :------------------------------------------------------------------------- |
