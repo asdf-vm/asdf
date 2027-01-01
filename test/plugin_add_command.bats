@@ -174,3 +174,21 @@ EOM
 ADD"
   [ "$output" = "${expected_output}" ]
 }
+
+@test "plugin_add command with a local directory copies the plugin without git metadata" {
+  local local_dir="${BASE_DIR}/local-dummy"
+  cp -r "$BATS_TEST_DIRNAME/fixtures/dummy_plugin" "$local_dir"
+
+  run asdf plugin add "dummy" "$local_dir"
+  [ "$status" -eq 0 ]
+
+  run asdf plugin list
+  [ "$output" = "dummy" ]
+  [ -d "${ASDF_DIR}/plugins/dummy" ]
+  [ ! -d "${ASDF_DIR}/plugins/dummy/.git" ]
+  [ -x "${ASDF_DIR}/plugins/dummy/bin/install" ]
+
+  run asdf plugin list --urls --refs
+  [ "$status" -eq 0 ]
+  [[ "$output" == dummy* ]]
+}

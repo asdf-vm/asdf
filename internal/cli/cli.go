@@ -747,7 +747,7 @@ func pluginAddCommand(_ *cli.Command, conf config.Config, logger *log.Logger, pl
 		// Invalid arguments
 		// Maybe one day switch this to show the generated help
 		// cli.ShowSubcommandHelp(cCtx)
-		return cli.Exit("usage: asdf plugin add <name> [<git-url>]", 1)
+		return cli.Exit("usage: asdf plugin add <name> [<git-url-or-path>]", 1)
 	}
 
 	err := plugins.Add(conf, pluginName, pluginRepo, "")
