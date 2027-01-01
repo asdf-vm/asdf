@@ -20,6 +20,10 @@ func TestBatsTests(t *testing.T) {
 
 	// Run tests with the asdf binary in the temp directory
 
+	t.Run("bash_shim_completions", func(t *testing.T) {
+		runBatsFile(t, dir, "bash_shim_completions.bats")
+	})
+
 	t.Run("set_command", func(t *testing.T) {
 		runBatsFile(t, dir, "set_command.bats")
 	})
