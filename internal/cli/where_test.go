@@ -70,4 +70,28 @@ func TestWhereCommand(t *testing.T) {
 
 		assert.Equal(t, installDir+"\n", out)
 	})
+
+	t.Run("output for current ref version", func(t *testing.T) {
+		installDir := setup(t)
+		refInstallDir := filepath.Join(filepath.Dir(installDir), "ref-master")
+		require.NoError(t, os.MkdirAll(refInstallDir, 0o777))
+		require.NoError(t, os.WriteFile(".tool-versions", []byte("dummy ref:master\n"), 0o666))
+
+		out := captureStdout(t, func() {
+			assert.NoError(t, whereCommand(logger, "dummy", ""))
+		})
+
+		assert.Equal(t, refInstallDir+"\n", out)
+	})
+
+	t.Run("configured system version is an error", func(t *testing.T) {
+		setup(t)
+		require.NoError(t, os.WriteFile(".tool-versions", []byte("dummy system\n"), 0o666))
+
+		out := captureStdout(t, func() {
+			assert.EqualError(t, whereCommand(logger, "dummy", ""), "System version is selected")
+		})
+
+		assert.Empty(t, out)
+	})
 }

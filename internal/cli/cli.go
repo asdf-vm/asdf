@@ -1549,7 +1549,11 @@ func whereCommand(logger *log.Logger, tool, versionStr string) error {
 		}
 
 		if found && len(versions.Versions) > 0 {
-			versionStruct := toolversions.Version{Type: "version", Value: versions.Versions[0]}
+			versionStruct := toolversions.Parse(versions.Versions[0])
+			if versionStruct.Type == "system" {
+				logger.Printf("System version is selected")
+				return errors.New("System version is selected")
+			}
 			if installs.IsInstalled(conf, plugin, versionStruct) {
 				installPath := installs.InstallPath(conf, plugin, versionStruct)
 				fmt.Println(installPath)
