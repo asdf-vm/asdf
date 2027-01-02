@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/asdf-vm/asdf/internal/repotest"
@@ -36,6 +37,36 @@ func TestRepoClone(t *testing.T) {
 		entries, err := os.ReadDir(directory + "/bin")
 		assert.Nil(t, err)
 		assert.Equal(t, 12, len(entries))
+	})
+
+	t.Run("checks out an earlier commit by its full hash", func(t *testing.T) {
+		repoDir := generateRepo(t)
+		source, err := git.PlainOpen(repoDir)
+		if !assert.NoError(t, err) {
+			return
+		}
+		previous, err := source.ResolveRevision(plumbing.Revision("HEAD~1"))
+		if !assert.NoError(t, err) {
+			return
+		}
+
+		// Git ignores --depth for a plain local path, but not for a file:// URL.
+		url := "file:///" + strings.TrimPrefix(filepath.ToSlash(repoDir), "/")
+		repo := NewRepo(t.TempDir())
+		if !assert.NoError(t, repo.Clone(url, previous.String())) {
+			return
+		}
+		head, err := repo.Head()
+		assert.NoError(t, err)
+		assert.Equal(t, previous.String(), head)
+		assert.NoFileExists(t, filepath.Join(repo.Directory, "README.md"))
+	})
+
+	t.Run("fails when the requested commit does not exist", func(t *testing.T) {
+		repo := NewRepo(filepath.Join(t.TempDir(), "plugin"))
+		err := repo.Clone(generateRepo(t), "0123456789abcdef0123456789abcdef01234567")
+		assert.ErrorContains(t, err, "unable to clone plugin")
+		assert.NoDirExists(t, repo.Directory)
 	})
 
 	t.Run("when repo name and URL are valid but ref is invalid prints an error", func(t *testing.T) {
