@@ -260,7 +260,7 @@ func InstallOneVersion(conf config.Config, plugin plugins.Plugin, versionStr str
 	stopCleanup()
 
 	// Reshim
-	err = shims.GenerateAll(conf, stdOut, stdErr)
+	err = shims.Regenerate(conf, stdOut, stdErr)
 	if err != nil {
 		return fmt.Errorf("unable to generate shims post-install: %w", err)
 	}

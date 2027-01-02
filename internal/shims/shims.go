@@ -2,9 +2,10 @@
 package shims
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -19,10 +20,14 @@ import (
 	"github.com/asdf-vm/asdf/internal/plugins"
 	"github.com/asdf-vm/asdf/internal/resolve"
 	"github.com/asdf-vm/asdf/internal/toolversions"
-	"golang.org/x/sys/unix"
 )
 
-const shimDirName = "shims"
+const (
+	shimDirName      = "shims"
+	shimLockFileName = "shims.lock"
+	shimTempPrefix   = ".asdf-shim-"
+	shimHeaderPrefix = "# asdf-plugin:"
+)
 
 var reservedShimNames = map[string]bool{
 	// shims named `asdf` must never be generated, since it would shadow the
@@ -238,114 +243,289 @@ func getCustomExecutablePath(conf config.Config, plugin plugins.Plugin, shimName
 	return filepath.Join(installPath, strings.TrimSpace(stdOut.String())), err
 }
 
-// RemoveAll removes all shim scripts
-func RemoveAll(conf config.Config) error {
-	shimDir := filepath.Join(conf.DataDir, shimDirName)
+type pluginVersion struct {
+	plugin  plugins.Plugin
+	version toolversions.Version
+}
+
+func listPluginVersions(conf config.Config) ([]pluginVersion, error) {
+	pluginList, err := plugins.List(conf, false, false)
+	if err != nil {
+		return nil, err
+	}
+
+	var result []pluginVersion
+	for _, plugin := range pluginList {
+		installedVersions, err := installs.Installed(conf, plugin)
+		if err != nil {
+			return nil, err
+		}
+		for _, version := range installedVersions {
+			result = append(result, pluginVersion{
+				plugin:  plugin,
+				version: toolversions.Parse(version),
+			})
+		}
+	}
+	return result, nil
+}
+
+func runReshimHooks(conf config.Config, prefix string, targets []pluginVersion, stdOut, stdErr io.Writer) error {
+	for _, target := range targets {
+		err := hook.RunWithOutput(
+			conf,
+			fmt.Sprintf("%s_asdf_reshim_%s", prefix, target.plugin.Name),
+			[]string{toolversions.Format(target.version)},
+			stdOut,
+			stdErr,
+		)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Regenerate atomically rebuilds all shim scripts from installed plugin state.
+func Regenerate(conf config.Config, stdOut, stdErr io.Writer) error {
+	preTargets, err := listPluginVersions(conf)
+	if err != nil {
+		return err
+	}
+	if err := runReshimHooks(conf, "pre", preTargets, stdOut, stdErr); err != nil {
+		return err
+	}
+
+	unlock, err := acquireShimLock(conf)
+	if err != nil {
+		return err
+	}
+
+	targets, err := rebuildAllLocked(conf)
+	unlock()
+	if err != nil {
+		return err
+	}
+
+	return runReshimHooks(conf, "post", targets, stdOut, stdErr)
+}
+
+func rebuildAllLocked(conf config.Config) ([]pluginVersion, error) {
+	targets, err := listPluginVersions(conf)
+	if err != nil {
+		return nil, err
+	}
+
+	desired := make(map[string][]toolversions.ToolVersions)
+	// Iterate in reverse so newer versions appear first in generated shims,
+	// matching the previous prepend behavior.
+	for i := len(targets) - 1; i >= 0; i-- {
+		target := targets[i]
+		executables, err := ToolExecutables(conf, target.plugin, target.version)
+		if err != nil {
+			return nil, err
+		}
+		formatted := toolversions.Format(target.version)
+		for _, executablePath := range executables {
+			shimName := filepath.Base(executablePath)
+			if reservedShimNames[shimName] {
+				continue
+			}
+			desired[shimName] = append(desired[shimName], toolversions.ToolVersions{
+				Name:     target.plugin.Name,
+				Versions: []string{formatted},
+			})
+		}
+	}
+
+	shimDir := Directory(conf)
+	if len(desired) > 0 {
+		if err := ensureShimDirExists(conf); err != nil {
+			return nil, err
+		}
+	}
+
+	for shimName, versions := range desired {
+		content := encode(shimName, toolversions.Unique(versions))
+		if err := writeShimFileAtomic(shimDir, shimName, []byte(content)); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := removeStaleShims(shimDir, desired); err != nil {
+		return nil, err
+	}
+
+	return targets, nil
+}
+
+func removeStaleShims(shimDir string, desired map[string][]toolversions.ToolVersions) error {
 	entries, err := os.ReadDir(shimDir)
 	if err != nil {
-		if _, ok := err.(*fs.PathError); ok {
-			// if directory doesn't exist we can just return because no shims can
-			// possibly exist.
+		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
 		return err
 	}
 
 	for _, entry := range entries {
-		os.RemoveAll(path.Join(shimDir, entry.Name()))
-	}
-
-	return nil
-}
-
-// GenerateAll generates shims for all executables of every version of every
-// plugin.
-func GenerateAll(conf config.Config, stdOut io.Writer, stdErr io.Writer) error {
-	plugins, err := plugins.List(conf, false, false)
-	if err != nil {
-		return err
-	}
-
-	for _, plugin := range plugins {
-		err := GenerateForPluginVersions(conf, plugin, stdOut, stdErr)
-		if err != nil {
-			return err
+		name := entry.Name()
+		if _, keep := desired[name]; keep || entry.IsDir() {
+			continue
+		}
+		filePath := filepath.Join(shimDir, name)
+		isTempOrReserved := strings.HasPrefix(name, shimTempPrefix) || reservedShimNames[name]
+		if isTempOrReserved || (entry.Type().IsRegular() && hasShimHeader(filePath)) {
+			if err := os.Remove(filePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 	}
 
 	return nil
 }
 
-// GenerateForPluginVersions generates all shims for all installed versions of
-// a tool.
-func GenerateForPluginVersions(conf config.Config, plugin plugins.Plugin, stdOut io.Writer, stdErr io.Writer) error {
-	installedVersions, err := installs.Installed(conf, plugin)
+func hasShimHeader(filePath string) bool {
+	f, err := os.Open(filePath)
 	if err != nil {
-		return err
+		return false
 	}
+	defer func() { _ = f.Close() }()
 
-	for _, version := range installedVersions {
-		parsedVersion := toolversions.Parse(version)
-		GenerateForVersion(conf, plugin, parsedVersion, stdOut, stdErr)
+	scanner := bufio.NewScanner(io.LimitReader(f, 4096))
+	for scanner.Scan() {
+		if strings.HasPrefix(scanner.Text(), shimHeaderPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func removeReservedShim(conf config.Config, shimName string) error {
+	if err := os.Remove(Path(conf, shimName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	return nil
 }
 
 // GenerateForVersion loops over all the executable files found for a tool and
-// generates a shim for each one
+// merges them into existing shims atomically under the shim lock.
 func GenerateForVersion(conf config.Config, plugin plugins.Plugin, version toolversions.Version, stdOut io.Writer, stdErr io.Writer) error {
-	err := hook.RunWithOutput(conf, fmt.Sprintf("pre_asdf_reshim_%s", plugin.Name), []string{toolversions.Format(version)}, stdOut, stdErr)
+	target := []pluginVersion{{plugin: plugin, version: version}}
+	if err := runReshimHooks(conf, "pre", target, stdOut, stdErr); err != nil {
+		return err
+	}
+
+	unlock, err := acquireShimLock(conf)
 	if err != nil {
 		return err
 	}
+
+	err = generateForVersionLocked(conf, plugin, version)
+	unlock()
+	if err != nil {
+		return err
+	}
+
+	return runReshimHooks(conf, "post", target, stdOut, stdErr)
+}
+
+func generateForVersionLocked(conf config.Config, plugin plugins.Plugin, version toolversions.Version) error {
 	executables, err := ToolExecutables(conf, plugin, version)
 	if err != nil {
 		return err
 	}
 
+	shimDir := Directory(conf)
+	formatted := toolversions.Format(version)
 	for _, executablePath := range executables {
-		err := Write(conf, plugin, version, executablePath)
-		if err != nil {
+		shimName := filepath.Base(executablePath)
+		shimPath := Path(conf, shimName)
+		if reservedShimNames[shimName] {
+			if err := removeReservedShim(conf, shimName); err != nil {
+				return err
+			}
+			continue
+		}
+
+		if err := ensureShimDirExists(conf); err != nil {
+			return err
+		}
+
+		versions := []toolversions.ToolVersions{{Name: plugin.Name, Versions: []string{formatted}}}
+		oldVersions, err := GetToolsAndVersionsFromShimFile(shimPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil {
+			versions = toolversions.Unique(append(versions, oldVersions...))
+		}
+
+		if err := writeShimFileAtomic(shimDir, shimName, []byte(encode(shimName, versions))); err != nil {
 			return err
 		}
 	}
 
-	err = hook.RunWithOutput(conf, fmt.Sprintf("post_asdf_reshim_%s", plugin.Name), []string{toolversions.Format(version)}, stdOut, stdErr)
-	if err != nil {
-		return err
-	}
 	return nil
 }
 
-// Write generates a shim script and writes it to disk
+// Write generates a shim script for a single plugin version and writes it
+// atomically to disk.
 func Write(conf config.Config, plugin plugins.Plugin, version toolversions.Version, executablePath string) error {
+	unlock, err := acquireShimLock(conf)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	shimName := filepath.Base(executablePath)
 	if reservedShimNames[shimName] {
 		// Remove any stale shim left over from before this guard existed.
-		shimPath := Path(conf, shimName)
-		if err := os.Remove(shimPath); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
+		return removeReservedShim(conf, shimName)
 	}
 
-	err := ensureShimDirExists(conf)
+	if err := ensureShimDirExists(conf); err != nil {
+		return err
+	}
+
+	versions := []toolversions.ToolVersions{{Name: plugin.Name, Versions: []string{toolversions.Format(version)}}}
+	return writeShimFileAtomic(Directory(conf), shimName, []byte(encode(shimName, versions)))
+}
+
+func writeShimFileAtomic(shimDir, shimName string, content []byte) error {
+	tmpFile, err := os.CreateTemp(shimDir, shimTempPrefix+"*")
 	if err != nil {
 		return err
 	}
 
-	shimPath := Path(conf, shimName)
-	versions := []toolversions.ToolVersions{{Name: plugin.Name, Versions: []string{toolversions.Format(version)}}}
-
-	if _, err := os.Stat(shimPath); err == nil {
-		oldVersions, err := GetToolsAndVersionsFromShimFile(shimPath)
-		if err != nil {
-			return err
+	tmpPath := tmpFile.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
 		}
-		versions = toolversions.Unique(append(versions, oldVersions...))
+	}()
+
+	if err := tmpFile.Chmod(0o755); err != nil {
+		_ = tmpFile.Close()
+		return err
 	}
 
-	return os.WriteFile(shimPath, []byte(encode(shimName, versions)), 0o777)
+	if _, err := tmpFile.Write(content); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+
+	if err := tmpFile.Close(); err != nil {
+		return err
+	}
+
+	if err := os.Rename(tmpPath, filepath.Join(shimDir, shimName)); err != nil {
+		return err
+	}
+
+	cleanup = false
+	return nil
 }
 
 // Path returns the path for a shim script
@@ -379,7 +559,7 @@ func ToolExecutables(conf config.Config, plugin plugins.Plugin, version toolvers
 		for _, entry := range entries {
 			// If entry is dir or cannot be executed by the current user ignore it
 			filePath := filepath.Join(path, entry.Name())
-			if entry.IsDir() || unix.Access(filePath, unix.X_OK) != nil {
+			if entry.IsDir() || !isExecutable(filePath) {
 				continue
 			}
 
@@ -443,7 +623,7 @@ func parse(contents string) (versions []toolversions.ToolVersions) {
 	lines := strings.Split(contents, "\n")
 
 	for _, line := range lines {
-		if strings.HasPrefix(line, "# asdf-plugin:") {
+		if strings.HasPrefix(line, shimHeaderPrefix) {
 			segments := strings.Split(line, " ")
 			// if doesn't have expected number of elements on line skip
 			if len(segments) >= 4 {
